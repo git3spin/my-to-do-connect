@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page can only talk to the online storage, and loads nothing from elsewhere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://mahkzgliexzlxlanjqpi.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>My To Do</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232F5DA8'/%3E%3Cpath d='M6.5 12.5l3.7 3.7 7.3-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root { color-scheme: light dark; --page: #f7f8fc; --card: #fff; --hover: #eceff7; --text: #1a1c20; --soft: #50555f;
+  --line: #e1e5ef; --outline: #747985; --blue: #2f5da8; --on-blue: #fff; --red: #ba1a1a; }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #111318; --card: #1c1f26; --hover: #262a33; --text: #e3e4ea; --soft: #b4b9c4;
+    --line: #30353f; --outline: #8d93a0; --blue: #adc6ff; --on-blue: #0b2a5b; --red: #ffb4ab; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
+  font: 16px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--page); }
+main { width: min(400px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 28px; }
+form, #box { display: grid; gap: 16px; }
+h1, p, ul { margin: 0; }
+h1 { color: var(--blue); font-size: 24px; line-height: 1.25; }
+ul { padding-left: 20px; display: grid; gap: 4px; }
+label { display: grid; gap: 5px; font-size: 14px; }
+input, button { font: inherit; color: inherit; border-radius: 8px; }
+input { width: 100%; padding: 10px 11px; border: 1px solid var(--outline); background: var(--card); }
+button { border: 0; padding: 11px 18px; font-weight: 600; cursor: pointer; background: var(--blue); color: var(--on-blue); }
+button.plain { background: none; color: var(--blue); }
+button.plain:hover { background: var(--hover); }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.soft { color: var(--soft); font-size: 14px; }
+.error { color: var(--red); }
+</style>
+</head>
+<body>
+<main><div id="box" aria-live="polite"></div></main>
+<script>
+'use strict'
+// The permission page: Supabase sends the browser here when Claude asks for access to the tasks.
+// Nothing is remembered: the sign-in is only kept until this page closes or sends the browser on.
+
+const SERVER = 'https://mahkzgliexzlxlanjqpi.supabase.co'
+/** Safe to include: it only gives access after signing in. */
+const KEY = 'sb_publishable_XCCJMIsWWj49AQ0ZxZNWEg_q_F8OWAs'
+/** The only place that access may go to. */
+const CLAUDE = 'https://claude.ai/api/mcp/auth_callback'
+
+const TEXTS = {
+  en: {
+    signInTitle: 'Connect Claude to My To Do', signInText: 'Sign in with the same email and password as in the app.',
+    email: 'Email', password: 'Password', signIn: 'Sign in', wrongPassword: 'The email or password is not correct.',
+    question: 'Allow Claude to use your tasks?', can: 'Claude can:', read: 'see your lists and tasks',
+    write: 'add and change tasks', tick: 'tick off tasks', cannot: 'Claude gets no way to delete tasks or lists.',
+    through: 'What Claude reads or adds passes through Claude (claude.ai).', allow: 'Allow', deny: 'Deny', back: 'Going back to Claude…',
+    startTitle: 'My To Do', start: 'You only need this page when you connect Claude to your tasks. Start in Claude, under Connectors.',
+    expired: 'This request has expired or was already used. Go back to Claude and choose Connect again.',
+    refused: 'This request did not come from Claude, so nothing was allowed. You can close this page.',
+    offline: 'No connection to the online storage. Check your internet and try again.', error: 'The online storage gave an error (%1). Try again.',
+  },
+  nl: {
+    signInTitle: 'Claude verbinden met My To Do', signInText: 'Log in met hetzelfde e-mailadres en wachtwoord als in de app.',
+    email: 'E-mailadres', password: 'Wachtwoord', signIn: 'Inloggen', wrongPassword: 'Het e-mailadres of wachtwoord klopt niet.',
+    question: 'Mag Claude je taken gebruiken?', can: 'Claude kan:', read: 'je lijsten en taken bekijken',
+    write: 'taken toevoegen en wijzigen', tick: 'taken afvinken', cannot: 'Claude krijgt geen manier om taken of lijsten te verwijderen.',
+    through: 'Wat Claude leest of toevoegt, gaat via Claude (claude.ai).', allow: 'Toestaan', deny: 'Weigeren', back: 'Terug naar Claude…',
+    startTitle: 'My To Do', start: 'Je hebt deze pagina alleen nodig als je Claude met je taken verbindt. Begin in Claude, bij Connectors.',
+    expired: 'Dit verzoek is verlopen of al gebruikt. Ga terug naar Claude en kies opnieuw voor verbinden.',
+    refused: 'Dit verzoek kwam niet van Claude, dus er is niets toegestaan. Je kunt deze pagina sluiten.',
+    offline: 'Geen verbinding met de online opslag. Controleer je internet en probeer het opnieuw.', error: 'De online opslag gaf een fout (%1). Probeer het opnieuw.',
+  },
+}
+const language = navigator.language.toLowerCase().startsWith('nl') ? 'nl' : 'en'
+document.documentElement.lang = language
+const t = (name, value) => TEXTS[language][name].replace('%1', value)
+
+/** Makes an element. Text is always set as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+const show = (...nodes) => document.getElementById('box').replaceChildren(...nodes)
+const message = (title, text) => show(el('h1', {}, title), el('p', {}, text))
+
+async function call(method, path, body, access) {
+  let response
+  try {
+    response = await fetch(SERVER + '/auth/v1' + path, {
+      method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+      headers: { apikey: KEY, 'Content-Type': 'application/json', ...access && { Authorization: 'Bearer ' + access } },
+    })
+  } catch { throw new Error(t('offline')) }
+  const answer = await response.json().catch(() => ({}))
+  if (response.ok) return answer
+  const code = answer.error_code || answer.code || ''
+  if (code === 'invalid_credentials') throw new Error(t('wrongPassword'))
+  throw Object.assign(new Error(t('error', `${response.status} ${code}`.trim())), { status: response.status })
+}
+
+const request = new URLSearchParams(location.search).get('authorization_id')
+let access = null
+
+/** Signs out here (Claude has its own access) and sends the browser back to Claude, and nowhere else. */
+async function goBack(address) {
+  const to = new URL(address)
+  if (to.origin + to.pathname !== CLAUDE) return message(t('startTitle'), t('refused'))
+  show(el('h1', {}, t('back')))
+  await call('POST', '/logout?scope=local', undefined, access).catch(() => {})
+  access = null
+  location.replace(to)
+}
+
+/** Disables the buttons while `block` runs, and shows what went wrong. */
+async function busy(node, block) {
+  const buttons = node.querySelectorAll('button'), error = node.querySelector('.error')
+  buttons.forEach(it => { it.disabled = true })
+  error.textContent = ''
+  try { await block() } catch (e) { error.textContent = e.message }
+  buttons.forEach(it => { it.disabled = false })
+}
+
+function showSignIn() {
+  const email = el('input', { type: 'email', name: 'email', autocomplete: 'username', required: true })
+  const password = el('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true })
+  const form = el('form', { onsubmit: e => {
+    e.preventDefault()
+    busy(form, async () => {
+      const answer = await call('POST', '/token?grant_type=password', { email: email.value.trim(), password: password.value })
+      access = answer.access_token
+      password.value = ''
+      await showQuestion()
+    })
+  } },
+  el('h1', {}, t('signInTitle')), el('p', {}, t('signInText')), el('label', {}, t('email'), email), el('label', {}, t('password'), password),
+  el('p', { className: 'error', role: 'alert' }), el('button', {}, t('signIn')))
+  show(form)
+  email.focus()
+}
+
+async function showQuestion() {
+  const path = '/oauth/authorizations/' + encodeURIComponent(request)
+  let details
+  try { details = await call('GET', path, undefined, access) } catch (e) {
+    if ([400, 404, 410].includes(e.status)) return message(t('signInTitle'), t('expired'))
+    throw e
+  }
+  // Allowed before: Supabase doesn't ask again.
+  if (!details.authorization_id) return goBack(details.redirect_url)
+  if (details.redirect_uri !== CLAUDE) return message(t('startTitle'), t('refused'))
+  const choose = action => busy(box, async () => {
+    const answer = await call('POST', path + '/consent', { action }, access)
+    await goBack(answer.redirect_url)
+  })
+  const box = el('form', { onsubmit: e => e.preventDefault() },
+    el('h1', {}, t('question')), el('p', {}, t('can')),
+    el('ul', {}, el('li', {}, t('read')), el('li', {}, t('write')), el('li', {}, t('tick'))),
+    el('p', {}, t('cannot')), el('p', { className: 'soft' }, t('through')), el('p', { className: 'error', role: 'alert' }),
+    el('div', { className: 'buttons' },
+      el('button', { type: 'button', className: 'plain', onclick: () => choose('deny') }, t('deny')),
+      el('button', { type: 'button', onclick: () => choose('approve') }, t('allow'))))
+  show(box)
+}
+
+// Inside another website, someone could trick you into clicking Allow.
+if (window.top !== window.self) message(t('startTitle'), t('refused'))
+else if (request) showSignIn()
+else message(t('startTitle'), t('start'))
+</script>
+</body>
+</html>
