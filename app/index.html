@@ -215,6 +215,7 @@ const TEXTS = {
     repeatPassword: 'New password again', wrongOldPassword: 'The current password is not correct.', notTheSame: 'The two new passwords are not the same.',
     samePassword: 'The new password is the same as the current one.', weakPassword: 'This password is too weak. Choose a longer one.',
     changePasswordText: 'This signs you out everywhere else: sign in again on your phone and tablet, and connect Claude again. Keep the new password somewhere safe, because the app can’t recover it.',
+    passwordUnknown: 'The connection was lost, so your password may or may not have changed. Try to sign in with the new one first, and otherwise with the old one.',
     passwordChanged: 'Password changed. Sign in again on your other devices.', inFrame: 'This page doesn’t work inside another website.',
     signInAgain: 'You were signed out. Sign in again.', offline: 'No connection to the online storage.',
     server: 'The online storage gave an error (%1). If this lasts, check in Supabase whether the project is paused.',
@@ -251,6 +252,7 @@ const TEXTS = {
     repeatPassword: 'Nieuw wachtwoord nogmaals', wrongOldPassword: 'Het huidige wachtwoord klopt niet.', notTheSame: 'De twee nieuwe wachtwoorden zijn niet gelijk.',
     samePassword: 'Het nieuwe wachtwoord is hetzelfde als het huidige.', weakPassword: 'Dit wachtwoord is te zwak. Kies een langer wachtwoord.',
     changePasswordText: 'Hiermee word je overal elders uitgelogd: log opnieuw in op je telefoon en tablet, en verbind Claude opnieuw. Bewaar het nieuwe wachtwoord goed, want de app kan het niet herstellen.',
+    passwordUnknown: 'De verbinding viel weg, dus je wachtwoord is misschien wel of niet gewijzigd. Probeer eerst in te loggen met het nieuwe, en anders met het oude.',
     passwordChanged: 'Wachtwoord gewijzigd. Log opnieuw in op je andere apparaten.', inFrame: 'Deze pagina werkt niet binnen een andere website.',
     signInAgain: 'Je bent uitgelogd. Log opnieuw in.', offline: 'Geen verbinding met de online opslag.',
     server: 'De online opslag gaf een fout (%1). Blijft dit zo, kijk dan in Supabase of het project is gepauzeerd.',
@@ -367,6 +369,7 @@ class ServerError extends Error {
 }
 class OfflineError extends Error {}
 class SignedOutError extends Error {}
+class UnknownOutcomeError extends Error {}
 
 async function post(path, body, access, method = 'POST') {
   let response, text
@@ -428,12 +431,24 @@ function changePassword(oldPassword, password) {
   return oneTab(async () => {
     const now = account.get()
     if (!now) throw new SignedOutError()
-    const fresh = tokens(await post('/auth/v1/token?grant_type=password', { email: now.email, password: oldPassword }))
+    const signIn = async word => tokens(await post('/auth/v1/token?grant_type=password', { email: now.email, password: word }))
+    let fresh = await signIn(oldPassword)
     try {
       await post('/auth/v1/user', { password, current_password: oldPassword }, fresh.access, 'PUT')
     } catch (e) {
-      post('/auth/v1/logout?scope=local', {}, fresh.access).catch(() => {})
-      throw e
+      const { access } = fresh
+      fresh = null
+      // When the answer got lost, or the request was repeated on its way, the password may be changed already.
+      if (e instanceof OfflineError || e.status >= 500 || ['current_password_invalid', 'same_password'].includes(e.code)) {
+        fresh = await signIn(password).catch(check => {
+          if (check.code !== 'invalid_credentials') throw new UnknownOutcomeError()
+          return null
+        })
+      }
+      if (!fresh) {
+        post('/auth/v1/logout?scope=local', {}, access).catch(() => {})
+        throw e
+      }
     }
     account.set(fresh)
   })
@@ -1353,10 +1368,12 @@ function askPassword() {
     label(t('oldPassword'), old), label(t('newPassword', MIN_PASSWORD), fresh), label(t('repeatPassword'), again),
   ], t('save'), async () => {
     if (fresh.value !== again.value) return t('notTheSame')
+    if (fresh.value === old.value) return t('samePassword')
     try { await changePassword(old.value, fresh.value) } catch (e) {
       if (e instanceof OfflineError) return t('offline')
+      if (e instanceof UnknownOutcomeError) return t('passwordUnknown')
       if (e instanceof SignedOutError) return t('signInAgain')
-      return { invalid_credentials: t('wrongOldPassword'), same_password: t('samePassword'), weak_password: t('weakPassword') }[e.code] ?? t('server', e.message)
+      return { invalid_credentials: t('wrongOldPassword'), weak_password: t('weakPassword') }[e.code] ?? t('server', e.message)
     }
     showToast(t('passwordChanged'))
   })
