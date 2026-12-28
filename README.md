@@ -1,4 +1,6 @@
-# Permission page for My To Do
+# Pages for My To Do
 
-One page for connecting Claude to a personal to-do app: it signs in and allows or denies access.
-It contains no tasks, passwords or secret keys.
+- `index.html`: for connecting Claude to a personal to-do app. It signs in and allows or denies access.
+- `app/index.html`: the to-do app in the browser.
+
+They contain no tasks, passwords or secret keys. Tasks are only shown after signing in.

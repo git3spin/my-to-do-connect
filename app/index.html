@@ -1,0 +1,1432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- The page can only talk to the online storage, and loads nothing from elsewhere. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://mahkzgliexzlxlanjqpi.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>My To Do</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232F5DA8'/%3E%3Cpath d='M6.5 12.5l3.7 3.7 7.3-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+/* The same colors as the phone app (ui/Theme.kt and ui/ListsScreen.kt). */
+:root {
+  color-scheme: light dark;
+  --side: #fff; --page: #f7f8fc; --card: #fff; --hover: #eceff7; --chosen: #d8e2ff;
+  --text: #1a1c20; --soft: #50555f; --line: #e1e5ef; --outline: #747985;
+  --blue: #2f5da8; --on-blue: #fff; --red: #ba1a1a; --toast: #2e3138; --on-toast: #f0f1f7; --undo: #adc6ff;
+  --slate: #65758a; --rose: #9a3b5e; --teal: #13706b; --rust: #a94428; --indigo: #5868bc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --side: #16191f; --page: #111318; --card: #1c1f26; --hover: #262a33; --chosen: #274878;
+    --text: #e3e4ea; --soft: #b4b9c4; --line: #30353f; --outline: #8d93a0;
+    --blue: #adc6ff; --on-blue: #0b2a5b; --red: #ffb4ab; --toast: #e3e4ea; --on-toast: #2e3138; --undo: #2f5da8;
+    --slate: #aab7c8; --rose: #f0a3bd; --teal: #6cc5be; --rust: #f0977c; --indigo: #b3bcf5;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; }
+body { font: 15px/1.4 system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); background: var(--page); }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; text-align: start; }
+[role=button] { cursor: pointer; user-select: none; }
+button:disabled { cursor: default; opacity: .5; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+h1, h2, p { margin: 0; }
+svg { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8;
+  stroke-linecap: round; stroke-linejoin: round; display: block; }
+svg.solid { fill: currentColor; stroke: none; }
+input:not([type=checkbox]), select, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--outline);
+  border-radius: 8px; background: var(--card); }
+.main { background: var(--blue); color: var(--on-blue); border-radius: 8px; padding: 9px 18px; font-weight: 600; }
+.plain { color: var(--blue); border-radius: 8px; padding: 9px 14px; font-weight: 600; }
+.danger { color: var(--red); }
+.icon { padding: 8px; border-radius: 8px; color: var(--soft); }
+.icon:hover, .plain:hover { background: var(--hover); }
+.soft { color: var(--soft); }
+
+#login { min-height: 100%; display: grid; place-items: center; padding: 20px; }
+#login form { width: min(380px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  padding: 28px; display: grid; gap: 16px; }
+#login h1 { color: var(--blue); font-size: 26px; }
+label.field { display: grid; gap: 5px; font-size: 14px; }
+label.check { display: flex; gap: 9px; align-items: flex-start; font-size: 14px; }
+label.check input { margin: 3px 0 0; }
+.error { color: var(--red); }
+
+#app { height: 100%; display: grid; grid-template-columns: 270px minmax(0, 1fr); }
+#app.open { grid-template-columns: 270px minmax(0, 1fr) 360px; }
+#side { background: var(--side); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+#side header { padding: 16px 14px 10px; }
+#lists { overflow-y: auto; flex: 1; padding: 0 8px 8px; }
+#lists hr { border: 0; border-top: 1px solid var(--line); margin: 8px; }
+.nav { display: flex; width: 100%; align-items: center; gap: 13px; padding: 9px 10px; border-radius: 8px; }
+.nav:hover { background: var(--hover); }
+.nav.on { background: var(--chosen); font-weight: 600; }
+.nav span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav small { color: var(--soft); font-size: 13px; }
+.nav.on small { color: inherit; }
+#side footer { border-top: 1px solid var(--line); padding: 8px; }
+#new-list { color: var(--blue); }
+#status { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 13px; color: var(--soft); }
+#status span { flex: 1; min-width: 0; }
+#status.bad { color: var(--red); }
+
+#center { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#head { display: flex; align-items: flex-start; gap: 8px; padding: 22px 24px 14px; }
+#head div { flex: 1; min-width: 0; }
+#head h1 { color: var(--blue); font-size: 28px; line-height: 1.2; overflow-wrap: anywhere; }
+#menu-button { display: none; }
+#tasks { flex: 1; overflow-y: auto; padding: 0 16px 16px; }
+#tasks > .soft { padding: 6px 8px; }
+.group { font-size: 14px; font-weight: 600; color: var(--blue); padding: 12px 8px 6px; }
+.group.late { color: var(--red); }
+#done-button { display: flex; align-items: center; gap: 6px; margin: 10px 0 6px; padding: 6px 10px; border-radius: 8px;
+  background: var(--card); font-weight: 600; font-size: 14px; }
+#done-button svg { width: 18px; height: 18px; transform: rotate(-90deg); }
+#done-button[aria-expanded=true] svg { transform: none; }
+.task { display: flex; align-items: center; background: var(--card); border-radius: 8px; margin-bottom: 4px;
+  min-height: 54px; border: 1px solid transparent; }
+.task:hover { border-color: var(--line); }
+.task.on { background: var(--chosen); }
+.task .open { flex: 1; min-width: 0; padding: 7px 4px; align-self: stretch; }
+.task .title { display: block; overflow-wrap: anywhere; }
+.task.done .title, .step.done input { text-decoration: line-through; color: var(--soft); }
+.info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+.info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.info svg { width: 14px; height: 14px; }
+.late, .info .late { color: var(--red); }
+.now, .info .now { color: var(--blue); }
+.tick, .star { padding: 10px 12px; color: var(--soft); border-radius: 8px; }
+.tick:hover, .star:hover, .star.on, .tick.on { color: var(--blue); }
+.task.above, .step.above, .nav.above { box-shadow: 0 -3px 0 -1px var(--blue); }
+.task.below, .step.below, .nav.below { box-shadow: 0 3px 0 -1px var(--blue); }
+.dragged { opacity: .4; }
+#add { display: flex; gap: 6px; margin: 0 16px 16px; background: var(--card); border: 1px solid var(--outline);
+  border-radius: 10px; padding: 4px 6px; align-items: center; }
+#add:focus-within { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+#add input { border: 0; background: none; outline: 0; }
+#add-due { display: flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+#add-due.on { color: var(--blue); }
+
+#details { background: var(--side); border-inline-start: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+#details > div { overflow-y: auto; flex: 1; padding: 14px 12px; }
+#details footer { display: flex; justify-content: space-between; border-top: 1px solid var(--line); padding: 6px 10px; }
+.head { display: flex; align-items: flex-start; }
+#title { resize: none; overflow: hidden; font-size: 17px; font-weight: 600; border-color: transparent; background: none; }
+#title:hover, #title:focus { border-color: var(--outline); }
+.step { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.step .tick { padding: 6px 12px; }
+.step input { border-color: transparent; background: none; padding: 7px 4px; }
+.grip { cursor: grab; color: var(--outline); padding: 4px; }
+.grip svg { width: 16px; height: 16px; }
+#add-step { padding: 4px 0 4px 6px; display: flex; align-items: center; color: var(--blue); }
+#add-step input { border-color: transparent; background: none; }
+.option { display: flex; align-items: center; border-radius: 8px; }
+.option > button:first-child { flex: 1; display: flex; gap: 14px; align-items: center; padding: 10px 12px; border-radius: 8px; color: var(--soft); }
+.option > button:first-child:hover { background: var(--hover); }
+.option.on > button:first-child { color: var(--blue); }
+.option.on.late > button:first-child { color: var(--red); }
+.hint { font-size: 13px; color: var(--soft); padding: 0 12px 8px 48px; }
+#details label.field { padding: 10px 12px 0; color: var(--soft); }
+#details label.field > * { color: var(--text); }
+#notes { min-height: 130px; resize: vertical; }
+
+.popup { position: fixed; z-index: 5; background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 6px 24px #0003; padding: 6px; min-width: 200px; }
+.popup button { display: block; width: 100%; padding: 9px 12px; border-radius: 7px; }
+.popup button:hover, .popup button:focus { background: var(--hover); }
+dialog { border: 0; border-radius: 14px; padding: 22px; background: var(--card); color: var(--text); width: min(400px, 92vw);
+  box-shadow: 0 10px 40px #0005; }
+dialog::backdrop { background: #0006; }
+dialog form { display: grid; gap: 16px; }
+dialog h2 { font-size: 18px; }
+.buttons { display: flex; justify-content: flex-end; gap: 6px; }
+.days { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--toast); color: var(--on-toast);
+  border-radius: 10px; padding: 6px 8px 6px 18px; display: flex; align-items: center; gap: 12px; z-index: 6; }
+#toast button { color: var(--undo); padding: 8px 10px; font-weight: 600; }
+
+@media (max-width: 1050px) {
+  #app.open { grid-template-columns: 270px minmax(0, 1fr); }
+  #details { position: fixed; inset-block: 0; inset-inline-end: 0; width: min(380px, 100%); z-index: 3; box-shadow: 0 0 30px #0004; }
+}
+@media (max-width: 700px) {
+  #app, #app.open { grid-template-columns: minmax(0, 1fr); }
+  #side { position: fixed; inset-block: 0; inset-inline-start: 0; width: 280px; z-index: 2; box-shadow: 0 0 30px #0004; display: none; }
+  #app.menu #side { display: flex; }
+  #menu-button { display: block; }
+  #head { padding: 14px 12px; }
+}
+</style>
+</head>
+<body>
+<div id="login" hidden></div>
+<div id="app" hidden>
+  <nav id="side">
+    <header><input id="search" type="search"></header>
+    <div id="lists"></div>
+    <footer><button id="new-list" class="nav"></button><div id="status" role="status"></div></footer>
+  </nav>
+  <main id="center">
+    <div id="head"></div>
+    <div id="tasks"></div>
+    <form id="add"></form>
+  </main>
+  <aside id="details" hidden></aside>
+</div>
+<div id="toast" role="status" hidden></div>
+
+<script>
+'use strict'
+
+// ---------------------------------------------------------------- texts (as in the phone app)
+
+const TEXTS = {
+  en: {
+    newList: 'New list', listName: 'List name', renameList: 'Rename list', deleteList: 'Delete list',
+    deleteListQuestion: 'Delete “%1”?', deleteListText: 'All tasks in this list will be deleted too. You can’t undo this.',
+    addTask: 'Add a task', noTasks: 'Nothing to do here.',
+    completed: 'Completed', task: 'Task', notes: 'Notes', deleteTask: 'Delete task', taskDeleted: 'Task deleted', undo: 'Undo',
+    save: 'Save', cancel: 'Cancel', delete: 'Delete', close: 'Close', more: 'More options', markDone: 'Mark as done',
+    markOpen: 'Mark as not done', today: 'Today', tomorrow: 'Tomorrow', yesterday: 'Yesterday', nextMonday: 'Next Monday',
+    pickDate: 'Pick a date', dueDate: 'Due date', due: 'Due: %1', addDue: 'Add due date', removeDue: 'Remove due date',
+    overdue: 'Overdue', later: 'Later', nothingToday: 'Nothing due today. Tasks appear here by themselves once their due date arrives.',
+    taskDone: 'Task completed', taskOpen: 'Task is open again', stepsDone: '%1 of %2', addStep: 'Add a subtask',
+    subtask: 'Subtask', deleteStep: 'Delete subtask', move: 'Drag to move, or press Alt and an arrow key',
+    planned: 'Planned', nothingPlanned: 'No tasks with a due date yet.', nothingCompleted: 'No completed tasks yet.',
+    addReminder: 'Remind me', reminderAt: 'Reminder: %1', removeReminder: 'Remove reminder', dayTime: '%1, %2',
+    laterToday: 'Later today (%1)', onDueDate: 'On the due date (%1)', pickDateTime: 'Pick a date and time',
+    timePassed: 'This time has already passed.',
+    reminderHint: 'Your phone gives the reminder. It hears about a change made here when it syncs: about every hour, or when you open the app.',
+    addRepeat: 'Repeat', repeats: 'Repeats: %1', removeRepeat: 'Stop repeating', daily: 'Daily', workdays: 'Weekdays',
+    weekly: 'Weekly', monthly: 'Monthly', yearly: 'Yearly', custom: 'Custom', repeatEvery: 'Repeat every', onDays: '%1 on %2',
+    days: 'days', weeks: 'weeks', months: 'months', years: 'years', every: 'Every %1 %2',
+    important: 'Important', markImportant: 'Mark as important', removeStar: 'Remove star',
+    nothingImportant: 'Click the star of a task to see it here.', inList: 'In “%1”', list: 'List',
+    allTasks: 'All tasks', defaultList: 'Tasks', nothingOpen: 'No open tasks.',
+    search: 'Search', results: 'Search results', nothingFound: 'No tasks found.', menu: 'Lists',
+    intro: 'Sign in with the same email and password as in the app on your phone.', email: 'Email', password: 'Password',
+    stay: 'Stay signed in on this computer', signIn: 'Sign in', signOut: 'Sign out', wrongPassword: 'The email or password is not correct.',
+    account: 'Account', changePassword: 'Change password', oldPassword: 'Current password', newPassword: 'New password (at least %1 characters)',
+    repeatPassword: 'New password again', wrongOldPassword: 'The current password is not correct.', notTheSame: 'The two new passwords are not the same.',
+    samePassword: 'The new password is the same as the current one.', weakPassword: 'This password is too weak. Choose a longer one.',
+    changePasswordText: 'This signs you out everywhere else: sign in again on your phone and tablet, and connect Claude again. Keep the new password somewhere safe, because the app can’t recover it.',
+    passwordChanged: 'Password changed. Sign in again on your other devices.', inFrame: 'This page doesn’t work inside another website.',
+    signInAgain: 'You were signed out. Sign in again.', offline: 'No connection to the online storage.',
+    server: 'The online storage gave an error (%1). If this lasts, check in Supabase whether the project is paused.',
+    loading: 'Loading…', saving: 'Saving…', saved: 'All changes saved',
+    unsaved: '%1 Not saved yet: %2. Keep this page open; it keeps trying.',
+    signOutUnsaved: 'Some changes are not saved yet. They are lost if you sign out now.',
+  },
+  nl: {
+    newList: 'Nieuwe lijst', listName: 'Naam van de lijst', renameList: 'Lijst hernoemen', deleteList: 'Lijst verwijderen',
+    deleteListQuestion: '“%1” verwijderen?', deleteListText: 'Alle taken in deze lijst worden ook verwijderd. Je kunt dit niet ongedaan maken.',
+    addTask: 'Taak toevoegen', noTasks: 'Niets te doen in deze lijst.',
+    completed: 'Voltooid', task: 'Taak', notes: 'Notities', deleteTask: 'Taak verwijderen', taskDeleted: 'Taak verwijderd', undo: 'Ongedaan maken',
+    save: 'Opslaan', cancel: 'Annuleren', delete: 'Verwijderen', close: 'Sluiten', more: 'Meer opties', markDone: 'Markeren als voltooid',
+    markOpen: 'Markeren als niet voltooid', today: 'Vandaag', tomorrow: 'Morgen', yesterday: 'Gisteren', nextMonday: 'Volgende maandag',
+    pickDate: 'Kies een datum', dueDate: 'Einddatum', due: 'Einddatum: %1', addDue: 'Einddatum toevoegen', removeDue: 'Einddatum verwijderen',
+    overdue: 'Te laat', later: 'Later', nothingToday: 'Niets voor vandaag. Taken verschijnen hier vanzelf zodra hun einddatum is aangebroken.',
+    taskDone: 'Taak voltooid', taskOpen: 'Taak staat weer open', stepsDone: '%1 van %2', addStep: 'Subtaak toevoegen',
+    subtask: 'Subtaak', deleteStep: 'Subtaak verwijderen', move: 'Sleep om te verplaatsen, of druk op Alt en een pijltje',
+    planned: 'Gepland', nothingPlanned: 'Nog geen taken met een einddatum.', nothingCompleted: 'Nog geen voltooide taken.',
+    addReminder: 'Herinner mij', reminderAt: 'Herinnering: %1', removeReminder: 'Herinnering verwijderen', dayTime: '%1, %2',
+    laterToday: 'Later vandaag (%1)', onDueDate: 'Op de einddatum (%1)', pickDateTime: 'Kies een datum en tijd',
+    timePassed: 'Dit tijdstip is al voorbij.',
+    reminderHint: 'Je telefoon geeft de herinnering. Die hoort van een wijziging hier als hij synchroniseert: ongeveer elk uur, of als je de app opent.',
+    addRepeat: 'Herhalen', repeats: 'Herhaalt: %1', removeRepeat: 'Niet meer herhalen', daily: 'Dagelijks', workdays: 'Werkdagen',
+    weekly: 'Wekelijks', monthly: 'Maandelijks', yearly: 'Jaarlijks', custom: 'Aangepast', repeatEvery: 'Herhaal elke', onDays: '%1 op %2',
+    days: 'dagen', weeks: 'weken', months: 'maanden', years: 'jaar', every: 'Elke %1 %2',
+    important: 'Belangrijk', markImportant: 'Markeren als belangrijk', removeStar: 'Ster weghalen',
+    nothingImportant: 'Klik op de ster van een taak om die hier te zien.', inList: 'In “%1”', list: 'Lijst',
+    allTasks: 'Alle taken', defaultList: 'Taken', nothingOpen: 'Geen open taken.',
+    search: 'Zoeken', results: 'Zoekresultaten', nothingFound: 'Geen taken gevonden.', menu: 'Lijsten',
+    intro: 'Log in met hetzelfde e-mailadres en wachtwoord als in de app op je telefoon.', email: 'E-mailadres', password: 'Wachtwoord',
+    stay: 'Ingelogd blijven op deze computer', signIn: 'Inloggen', signOut: 'Uitloggen', wrongPassword: 'Het e-mailadres of wachtwoord klopt niet.',
+    account: 'Account', changePassword: 'Wachtwoord wijzigen', oldPassword: 'Huidig wachtwoord', newPassword: 'Nieuw wachtwoord (minstens %1 tekens)',
+    repeatPassword: 'Nieuw wachtwoord nogmaals', wrongOldPassword: 'Het huidige wachtwoord klopt niet.', notTheSame: 'De twee nieuwe wachtwoorden zijn niet gelijk.',
+    samePassword: 'Het nieuwe wachtwoord is hetzelfde als het huidige.', weakPassword: 'Dit wachtwoord is te zwak. Kies een langer wachtwoord.',
+    changePasswordText: 'Hiermee word je overal elders uitgelogd: log opnieuw in op je telefoon en tablet, en verbind Claude opnieuw. Bewaar het nieuwe wachtwoord goed, want de app kan het niet herstellen.',
+    passwordChanged: 'Wachtwoord gewijzigd. Log opnieuw in op je andere apparaten.', inFrame: 'Deze pagina werkt niet binnen een andere website.',
+    signInAgain: 'Je bent uitgelogd. Log opnieuw in.', offline: 'Geen verbinding met de online opslag.',
+    server: 'De online opslag gaf een fout (%1). Blijft dit zo, kijk dan in Supabase of het project is gepauzeerd.',
+    loading: 'Laden…', saving: 'Opslaan…', saved: 'Alle wijzigingen opgeslagen',
+    unsaved: '%1 Nog niet opgeslagen: %2. Houd deze pagina open; het wordt steeds opnieuw geprobeerd.',
+    signOutUnsaved: 'Sommige wijzigingen zijn nog niet opgeslagen. Die gaan verloren als je nu uitlogt.',
+  },
+}
+const language = navigator.language.toLowerCase().startsWith('nl') ? 'nl' : 'en'
+const locale = navigator.language.toLowerCase().startsWith(language) ? navigator.language : language
+document.documentElement.lang = language
+const t = (name, ...values) => TEXTS[language][name].replace(/%(\d)/g, (_, i) => values[i - 1])
+
+// ---------------------------------------------------------------- days, times and repeating
+
+// A day is a whole number: days since 1970-01-01, without a time zone. As in the phone app.
+const DAY = 86_400_000
+const toDay = (year, month, day) => Date.UTC(year, month, day) / DAY
+const dateOf = day => new Date(day * DAY)
+const localDay = (time = Date.now()) => { const d = new Date(time); return toDay(d.getFullYear(), d.getMonth(), d.getDate()) }
+const startOfDay = day => { const d = dateOf(day); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime() }
+/** Monday is 1, Sunday is 7. */
+const weekday = day => ((day + 3) % 7 + 7) % 7 + 1
+const mondayOf = day => day - weekday(day) + 1
+
+// A reminder is in minutes on the clock on the wall, also without a time zone.
+const DAY_MINUTES = 24 * 60
+const wallNow = () => { const d = new Date(); return Math.floor((d.getTime() - d.getTimezoneOffset() * 60_000) / 60_000) }
+
+/** How a task repeats, stored as short text such as "W2:1,4". See data/Repeat.kt. */
+const WORKDAYS = [1, 2, 3, 4, 5]
+function parseRepeat(text) {
+  const match = /^([DWMY])([1-9]\d{0,2})(?::([\d,]+))?$/.exec(text ?? '')
+  if (!match) return null
+  const [, unit, every, details = ''] = match
+  const numbers = details.split(',').filter(it => it !== '').map(Number)
+  const first = numbers[0]
+  return {
+    every: Number(every), unit,
+    weekdays: unit === 'W' ? [...new Set(numbers.filter(it => it >= 1 && it <= 7))].sort() : [],
+    dayOfMonth: 'MY'.includes(unit) && first >= 1 && first <= 31 ? first : null,
+  }
+}
+function encodeRepeat({ every, unit, weekdays, dayOfMonth }) {
+  return unit + every + (weekdays.length ? ':' + [...weekdays].sort().join(',') : dayOfMonth ? ':' + dayOfMonth : '')
+}
+/** Keeps the day of the month in step with a newly chosen due date. */
+const repeatFrom = (repeat, due) =>
+  'MY'.includes(repeat.unit) ? { ...repeat, dayOfMonth: dateOf(due).getUTCDate() } : repeat
+function dayAfter(repeat, due) {
+  const { every, unit, weekdays, dayOfMonth } = repeat
+  if (unit === 'D') return due + every
+  if (unit === 'W') {
+    if (!weekdays.length) return due + 7 * every
+    let day = due + 1
+    while (!(weekdays.includes(weekday(day)) && (mondayOf(day) - mondayOf(due)) / 7 % every === 0)) day++
+    return day
+  }
+  const old = dateOf(due)
+  const year = old.getUTCFullYear() + (unit === 'Y' ? every : 0)
+  const month = old.getUTCMonth() + (unit === 'M' ? every : 0)
+  const length = dateOf(toDay(year, month + 1, 0)).getUTCDate()
+  return toDay(year, month, Math.min(dayOfMonth ?? old.getUTCDate(), length))
+}
+/** The next date in the series. Dates that already passed are skipped, but today is not. */
+function nextDue(repeat, due, today) {
+  do due = dayAfter(repeat, due); while (due < today)
+  return due
+}
+
+// ---------------------------------------------------------------- ids
+
+const newId = () => crypto.randomUUID()
+
+function md5(bytes) {
+  const length = bytes.length, words = new Uint32Array(((length + 8 >> 6) + 1) * 16)
+  bytes.forEach((byte, i) => { words[i >> 2] |= byte << i % 4 * 8 })
+  words[length >> 2] |= 0x80 << length % 4 * 8
+  words[words.length - 2] = length * 8
+  const shifts = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]]
+  const state = new Uint32Array([0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476])
+  for (let start = 0; start < words.length; start += 16) {
+    let [a, b, c, d] = state
+    for (let i = 0; i < 64; i++) {
+      const round = i >> 4
+      const [f, g] = [
+        [b & c | ~b & d, i], [d & b | ~d & c, (5 * i + 1) % 16], [b ^ c ^ d, (3 * i + 5) % 16], [c ^ (b | ~d), 7 * i % 16],
+      ][round]
+      const sum = a + f + Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) + words[start + g] | 0
+      const shift = shifts[round][i % 4]
+      ;[a, d, c, b] = [d, c, b, b + (sum << shift | sum >>> 32 - shift) | 0]
+    }
+    state[0] += a; state[1] += b; state[2] += c; state[3] += d
+  }
+  return new Uint8Array(state.buffer)
+}
+/** The id of the next task in a series: the same as the phone makes, so it is never added twice. */
+function nextId(id) {
+  const hash = md5(new TextEncoder().encode(id + ':next'))
+  hash[6] = hash[6] & 0x0f | 0x30
+  hash[8] = hash[8] & 0x3f | 0x80
+  const hex = [...hash].map(it => it.toString(16).padStart(2, '0')).join('')
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-')
+}
+
+// ---------------------------------------------------------------- the online storage
+
+const SERVER = 'https://mahkzgliexzlxlanjqpi.supabase.co'
+/** Safe to include: it only gives access after signing in. */
+const KEY = 'sb_publishable_XCCJMIsWWj49AQ0ZxZNWEg_q_F8OWAs'
+
+class ServerError extends Error {
+  constructor(status, code) { super([status, code].filter(Boolean).join(' ')); this.status = status; this.code = code }
+}
+class OfflineError extends Error {}
+class SignedOutError extends Error {}
+
+async function post(path, body, access, method = 'POST') {
+  let response, text
+  try {
+    response = await fetch(SERVER + path, {
+      method, body: JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+      headers: { apikey: KEY, 'Content-Type': 'application/json', ...access && { Authorization: 'Bearer ' + access } },
+    })
+    text = await response.text()
+  } catch { throw new OfflineError() }
+  let answer = {}
+  try { if (text) answer = JSON.parse(text) } catch { if (response.ok) throw new OfflineError() }
+  if (!response.ok) throw new ServerError(response.status, answer.error_code || answer.code || null)
+  return answer
+}
+
+/** The sign-in, shared by all tabs. Kept until the browser closes, or longer if that was chosen. */
+const account = {
+  NAME: 'my-to-do-account',
+  get() {
+    try { return JSON.parse(sessionStorage.getItem(this.NAME) ?? localStorage.getItem(this.NAME)) } catch { return null }
+  },
+  set(value, stay = localStorage.getItem(this.NAME) !== null) {
+    this.clear()
+    ;(stay ? localStorage : sessionStorage).setItem(this.NAME, JSON.stringify(value))
+  },
+  clear() { sessionStorage.removeItem(this.NAME); localStorage.removeItem(this.NAME) },
+}
+const tokens = answer => ({
+  user: answer.user.id, email: answer.user.email, access: answer.access_token, refresh: answer.refresh_token,
+  expires: Date.now() + answer.expires_in * 1000, valid: answer.expires_in * 1000,
+})
+
+/** A refresh token works once, so only one tab at a time may use it. */
+const oneTab = block => navigator.locks ? navigator.locks.request('my-to-do-refresh', block) : block()
+
+function renew(used) {
+  return oneTab(async () => {
+    const now = account.get()
+    if (!now) throw new SignedOutError()
+    if (now.access !== used) return now.access // Another tab was first.
+    try {
+      const fresh = tokens(await post('/auth/v1/token?grant_type=refresh_token', { refresh_token: now.refresh }))
+      account.set(fresh)
+      return fresh.access
+    } catch (e) {
+      // Too many requests or a fault of the server says nothing about the sign-in.
+      if (!(e instanceof ServerError) || !e.code || ![400, 401, 403, 404].includes(e.status)) throw e
+      account.clear()
+      throw new SignedOutError()
+    }
+  })
+}
+
+const MIN_PASSWORD = 12
+/** Signing in with the old password proves that it is really you, whatever the server's settings are. Ends all other sign-ins. */
+function changePassword(oldPassword, password) {
+  // Not while a tab renews its sign-in, because that sign-in ends here.
+  return oneTab(async () => {
+    const now = account.get()
+    if (!now) throw new SignedOutError()
+    const fresh = tokens(await post('/auth/v1/token?grant_type=password', { email: now.email, password: oldPassword }))
+    try {
+      await post('/auth/v1/user', { password, current_password: oldPassword }, fresh.access, 'PUT')
+    } catch (e) {
+      post('/auth/v1/logout?scope=local', {}, fresh.access).catch(() => {})
+      throw e
+    }
+    account.set(fresh)
+  })
+}
+
+/** Calls the `sync` function of supabase/schema.sql with a valid access token. */
+async function callSync(changes, since) {
+  const now = account.get()
+  if (!now || now.user !== data.user) throw new SignedOutError()
+  const left = now.expires - Date.now()
+  let access = now.access
+  if (left < 60_000 || left > now.valid) access = await renew(access)
+  const send = () => post('/rest/v1/rpc/sync', { changes, since }, access)
+  try { return await send() } catch (e) {
+    if (e.status !== 401) throw e
+    access = await renew(access)
+    return send()
+  }
+}
+
+// ---------------------------------------------------------------- lists, tasks and steps
+
+/*
+ * Everything from the online storage, in memory only. `rows` maps an id to {kind, id, updatedAt, data}, with
+ * data as in sync/Items.kt. `unsent` maps an id to the names of the fields that were changed here and are not
+ * stored yet. The sync rules are those of the phone: first read what is new, then send; the latest change wins.
+ */
+const data = { user: null, rows: new Map(), unsent: new Map(), since: 0, loaded: false }
+const FIRST_LIST = '00000000-0000-4000-8000-000000000001'
+const GAP = 1024
+const BATCH = 100
+
+/** Fields that an older version may not have stored. */
+const MISSING = {
+  list: { deletedAt: null, position: null },
+  task: { notes: '', completedAt: null, deletedAt: null, dueDay: null, position: 0, remindAt: null, repeat: null,
+    important: false, todayPosition: null },
+  step: { completedAt: null, deletedAt: null, position: 0 },
+}
+const complete = (kind, fields) => {
+  const all = { ...MISSING[kind], ...fields }
+  // PostgreSQL can't store the character 0.
+  for (const name in all) if (typeof all[name] === 'string') all[name] = all[name].replaceAll('\0', '')
+  return all
+}
+
+/** Changes fields of an item, or adds it. Always gets a later time than before, even if a clock is wrong. */
+function change(kind, id, fields) {
+  const old = data.rows.get(id)
+  const all = old ? { ...old.data, ...complete(kind, { ...old.data, ...fields }) } : complete(kind, fields)
+  const names = Object.keys(all).filter(name => !old || all[name] !== old.data[name])
+  if (!names.length) return
+  data.rows.set(id, { kind, id, updatedAt: Math.max(Date.now(), (old?.updatedAt ?? 0) + 1), data: all })
+  data.unsent.set(id, new Set([...data.unsent.get(id) ?? [], ...names]))
+}
+
+/** The standard list always exists: tasks added in an automatic list go there. Call only after reading everything. */
+function keepFirstList() {
+  const list = data.rows.get(FIRST_LIST)
+  // As old as can be, so that it never replaces a real one.
+  if (!list) {
+    data.rows.set(FIRST_LIST, { kind: 'list', id: FIRST_LIST, updatedAt: 0, data: complete('list', { name: t('defaultList'), createdAt: Date.now() }) })
+    data.unsent.set(FIRST_LIST, new Set())
+  } else if (list.data.deletedAt !== null) change('list', FIRST_LIST, { deletedAt: null })
+}
+
+/** Stores an item that came from the online storage, except where there is a later change here. */
+function receive({ kind, id, updatedAt, data: fields }) {
+  if (!MISSING[kind]) return
+  const mine = data.rows.get(id), changed = data.unsent.get(id)
+  const all = complete(kind, fields)
+  if (changed && mine.updatedAt > updatedAt) {
+    // The change here is later, but another device may have changed other fields in the meantime.
+    for (const name of changed) all[name] = mine.data[name]
+    data.rows.set(id, { ...mine, data: all })
+  } else {
+    data.rows.set(id, { kind, id, updatedAt, data: all })
+    data.unsent.delete(id)
+  }
+}
+
+async function exchange(user) {
+  let upToDate = false
+  for (;;) {
+    const changes = upToDate ? [...data.unsent.keys()].slice(0, BATCH).map(id => data.rows.get(id)) : []
+    if (upToDate && !changes.length) return
+    const answer = await callSync(changes, data.since)
+    if (data.user !== user) return
+    if (answer.head < data.since) {
+      // The online storage was emptied or put back: compare everything again, as the phone does.
+      data.since = 0
+      for (const [id, row] of data.rows) data.unsent.set(id, new Set(Object.keys(row.data)))
+      upToDate = false
+      continue
+    }
+    data.since = answer.rev
+    // Includes the changes just sent. That is how they become known as stored.
+    answer.items.forEach(receive)
+    upToDate = !answer.more
+    if (upToDate) keepFirstList()
+    if (upToDate && !data.loaded) { data.loaded = true; render() }
+  }
+}
+
+const sync = { busy: false, again: false, problem: null, timer: 0, delay: 0 }
+function syncSoon(wait = 0) {
+  clearTimeout(sync.timer)
+  sync.timer = setTimeout(syncNow, wait)
+}
+async function syncNow() {
+  if (!data.user) return
+  if (sync.busy) { sync.again = true; return }
+  clearTimeout(sync.timer)
+  Object.assign(sync, { busy: true, again: false })
+  renderStatus()
+  const user = data.user
+  let next = 30_000
+  try {
+    await exchange(user)
+    Object.assign(sync, { problem: null, delay: 0 })
+  } catch (e) {
+    if (e instanceof SignedOutError) sync.problem = 'signedOut'
+    else sync.problem = e instanceof OfflineError ? t('offline') : t('server', e instanceof ServerError ? e.message : e.name)
+    if (!(e instanceof ServerError || e instanceof OfflineError || e instanceof SignedOutError)) console.error(e)
+    next = sync.delay = Math.min(60_000, (sync.delay || 5_000) * 2)
+  }
+  sync.busy = false
+  if (sync.problem === 'signedOut') return showLogin(t('signInAgain'))
+  render()
+  if (data.user) syncSoon(sync.again && !sync.problem ? 0 : document.hidden && !data.unsent.size ? 300_000 : next)
+}
+
+/** Runs a change, shows it right away and sends it. While typing, sending waits for a pause. */
+function act(block, typing = false) {
+  const result = block()
+  render()
+  if (data.unsent.size) syncSoon(typing ? 800 : 0)
+  return result
+}
+
+// -------- reading
+
+const flat = row => row && { ...row.data, id: row.id, updatedAt: row.updatedAt }
+const all = kind => [...data.rows.values()].filter(it => it.kind === kind && it.data.deletedAt === null).map(flat)
+const get = id => flat(data.rows.get(id))
+const compare = (...keys) => (a, b) => {
+  for (const key of keys) {
+    const x = key(a), y = key(b)
+    if (x < y) return -1
+    if (x > y) return 1
+  }
+  return 0
+}
+const byPosition = [it => it.position, it => -it.createdAt, it => it.id]
+/** The standard list first, then the others in the chosen order. A list that was never moved has no position. */
+const getLists = () => all('list').map(it => ({ ...it, place: it.position ?? it.createdAt }))
+  .sort(compare(it => it.id !== FIRST_LIST, it => it.place, it => it.createdAt, it => it.id))
+const ownLists = () => getLists().filter(it => it.id !== FIRST_LIST)
+const getSteps = task => all('step').filter(it => it.taskId === task)
+  .sort(compare(it => it.position, it => it.createdAt, it => it.id))
+/** Another device may add a task to a list that was deleted here: that task stays invisible. */
+function getTasks() {
+  const lists = new Map(getLists().map((it, i) => [it.id, { ...it, index: i }]))
+  return all('task').filter(it => lists.has(it.listId)).map(it => ({ ...it, list: lists.get(it.listId) }))
+}
+const isOpen = task => task.completedAt === null
+const byList = [it => it.list.createdAt, it => it.list.id, ...byPosition]
+const byCompleted = compare(it => -it.completedAt, it => it.id)
+const openIn = list => all('task').filter(it => it.listId === list && isOpen(it)).sort(compare(...byPosition))
+/** Tasks without a place of their own come first, with starred ones on top; the others in the chosen order. */
+const getDue = (tasks = getTasks()) => tasks.filter(it => isOpen(it) && it.dueDay !== null && it.dueDay <= localDay())
+  .sort(compare(it => it.todayPosition !== null, it => it.todayPosition ?? 0, it => !it.important, it => it.dueDay, ...byList))
+const defaultList = () => getLists().find(it => it.id === FIRST_LIST)
+
+// -------- changing (the same rules as data/TodoRepository.kt)
+
+function addList(name) {
+  if (!(name = name.trim())) return null
+  const id = newId()
+  change('list', id, { name, createdAt: Date.now() })
+  return id
+}
+function renameList(id, name) { if (name.trim()) change('list', id, { name: name.trim() }) }
+function deleteList(id) {
+  const now = Date.now()
+  change('list', id, { deletedAt: now })
+  all('task').filter(it => it.listId === id).forEach(it => change('task', it.id, { deletedAt: now }))
+}
+const topOf = list => all('task').filter(it => it.listId === list).reduce((low, it) => Math.min(low, it.position), Infinity)
+function addTask(listId, title, dueDay = null, important = false) {
+  if (!(title = title.trim())) return null
+  const id = newId(), top = topOf(listId)
+  change('task', id, { listId, title, createdAt: Date.now(), dueDay, important, position: (top === Infinity ? 0 : top) - GAP })
+  return id
+}
+function moveToList(id, listId) {
+  if (get(id).listId === listId) return
+  const top = topOf(listId)
+  change('task', id, { listId, position: (top === Infinity ? 0 : top) - GAP })
+}
+/** Without a due date a task can't repeat. */
+function setDue(id, dueDay) {
+  const repeat = parseRepeat(get(id).repeat)
+  change('task', id, { dueDay, repeat: dueDay === null || !repeat ? null : encodeRepeat(repeatFrom(repeat, dueDay)) })
+}
+/** Gives the task a due date as well, if it has none. */
+function setRepeat(id, repeat) {
+  if (!repeat) return change('task', id, { repeat: null })
+  let due = get(id).dueDay
+  if (due === null) {
+    due = localDay()
+    while (repeat.weekdays.length && !repeat.weekdays.includes(weekday(due))) due++
+  }
+  change('task', id, { dueDay: due, repeat: encodeRepeat(repeatFrom(repeat, due)) })
+}
+
+/** The new positions, as [id, position], for putting `id` right below `above`, or on top. Usually just one. */
+function move(rows, id, above, field) {
+  const moved = rows.find(it => it.id === id), others = rows.filter(it => it.id !== id)
+  const index = above === null ? 0 : others.findIndex(it => it.id === above) + 1
+  if (!moved || above !== null && index === 0) return []
+  const order = [...others.slice(0, index), moved, ...others.slice(index)]
+  if (order.every((it, i) => it.id === rows[i].id)) return []
+  const high = others[index - 1]?.[field], low = others[index]?.[field]
+  const place = high === undefined ? low - GAP : low === undefined ? high + GAP : (high + low) / 2
+  const fits = (high === undefined || place > high) && (low === undefined || place < low)
+  return fits ? [[id, place]] : order.map((it, i) => [it.id, i * GAP])
+}
+function moveTask(id, above) {
+  move(openIn(get(id).listId), id, above, 'position').forEach(([it, position]) => change('task', it, { position }))
+}
+function moveList(id, above) {
+  move(ownLists(), id, above, 'place').forEach(([it, position]) => change('list', it, { position }))
+}
+function moveStep(id, above) {
+  move(getSteps(get(id).taskId), id, above, 'position').forEach(([it, position]) => change('step', it, { position }))
+}
+/** In Today, tasks have a place apart from the one in their list. */
+function moveInToday(id, above) {
+  const old = getDue()
+  if (!old.some(it => it.id === id)) return
+  // The tasks without a place are on top. Give them one there, so that nothing else changes.
+  const without = old.filter(it => it.todayPosition === null).length
+  const first = old[without]?.todayPosition ?? 0
+  const rows = old.map((it, i) => ({ id: it.id, place: it.todayPosition ?? first - (without - i) * GAP }))
+  const moved = new Map(move(rows, id, above, 'place'))
+  rows.forEach(it => change('task', it.id, { todayPosition: moved.get(it.id) ?? it.place }))
+}
+/** A star also moves the task to the top of its list and of Today. From there it can be moved. */
+function setImportant(id, important) {
+  const task = get(id)
+  if (task.important === important) return
+  if (important && isOpen(task)) {
+    const top = openIn(task.listId).find(it => it.id !== id)
+    if (top) change('task', id, { position: Math.min(task.position, top.position - GAP) })
+    moveInToday(id, null)
+  }
+  change('task', id, { important })
+}
+
+/** Completing a repeating task also adds the next one; unticking it takes that one away again. */
+function setDone(id, done) {
+  const task = get(id)
+  if (isOpen(task) !== done) return
+  const repeat = task.dueDay === null ? null : parseRepeat(task.repeat)
+  const next = repeat && get(nextId(id)), nextExists = next && next.deletedAt === null
+  if (repeat && done && !nextExists) addNext(id, repeat, next)
+  // The next one was already completed too, so the series continues from there.
+  if (!done && nextExists && !isOpen(next)) change('task', id, { repeat: null })
+  if (!done && nextExists && isOpen(next)) change('task', next.id, { deletedAt: Date.now() })
+  change('task', id, { completedAt: done ? Date.now() : null })
+}
+/** `old` is the next task from an earlier, undone completion. */
+function addNext(id, repeat, old) {
+  const task = data.rows.get(id).data, now = Date.now(), next = nextId(id)
+  const dueDay = nextDue(repeat, task.dueDay, localDay())
+  let { remindAt } = task
+  if (remindAt !== null) {
+    // As many days before the due date as last time, or on the date itself if it was later than that.
+    const daysBefore = Math.max(0, task.dueDay - Math.floor(remindAt / DAY_MINUTES))
+    remindAt = (dueDay - daysBefore) * DAY_MINUTES + (remindAt % DAY_MINUTES + DAY_MINUTES) % DAY_MINUTES
+  }
+  change('task', next, { ...task, completedAt: null, deletedAt: null, createdAt: old?.createdAt ?? now, dueDay, remindAt })
+  const kept = new Set(getSteps(id).map(step => {
+    const stepId = nextId(step.id)
+    change('step', stepId, { ...data.rows.get(step.id).data, taskId: next, completedAt: null,
+      createdAt: get(stepId)?.createdAt ?? now })
+    return stepId
+  }))
+  getSteps(next).filter(it => !kept.has(it.id)).forEach(it => change('step', it.id, { deletedAt: now }))
+}
+function addStep(taskId, title) {
+  if (!(title = title.trim())) return
+  change('step', newId(), { taskId, title, createdAt: Date.now(), position: (getSteps(taskId).at(-1)?.position ?? 0) + GAP })
+}
+
+// ---------------------------------------------------------------- building the page
+
+const $ = id => document.getElementById(id)
+
+/** Makes an element. Text is always set as text, never as HTML. */
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag)
+  for (const [name, value] of Object.entries(props)) {
+    if (value === undefined || value === false) continue
+    if (name in node && name !== 'list') node[name] = value
+    else node.setAttribute(name, value)
+  }
+  node.append(...children.filter(it => it !== null && it !== undefined && it !== false))
+  return node
+}
+const ICONS = {
+  today: 'M8,12a4,4 0,1 1,8 0a4,4 0,1 1,-8 0zM12,2.7v1M12,20.3v1M2.7,12h1M20.3,12h1M5.4,5.4l0.7,0.7M17.9,17.9l0.7,0.7M5.4,18.6l0.7,-0.7M17.9,6.1l0.7,-0.7',
+  planned: 'M6,3.5h12a2.5,2.5 0,0 1,2.5 2.5v12a2.5,2.5 0,0 1,-2.5 2.5H6a2.5,2.5 0,0 1,-2.5 -2.5V6a2.5,2.5 0,0 1,2.5 -2.5zM7.5,8h9M8,12.2h0.01M12,12.2h0.01M16,12.2h0.01M8,16h0.01M12,16h0.01M16,16h0.01',
+  completed: 'M3,12a9,9 0,1 1,18 0a9,9 0,1 1,-18 0zM8.3,12.3l2.6,2.6 4.8,-5',
+  circle: 'M3,12a9,9 0,1 1,18 0a9,9 0,1 1,-18 0z',
+  all: 'M12,12c-2,-2.7 -3.5,-4 -5.5,-4a4,4 0,0 0,0 8c2,0 3.5,-1.3 5.5,-4zM12,12c2,2.7 3.5,4 5.5,4a4,4 0,0 0,0 -8c-2,0 -3.5,1.3 -5.5,4z',
+  home: 'M3,11.5L12,3.5l9,8M5.5,9.5v9a2,2 0,0 0,2 2h9a2,2 0,0 0,2 -2v-9M9.3,13.8l2,2 3.6,-3.8',
+  list: 'M4.5,6.5h0.01M4.5,12h0.01M4.5,17.5h0.01M9,6.5h11M9,12h11M9,17.5h11',
+  search: 'M4,10.5a6.5,6.5 0,1 1,13 0a6.5,6.5 0,1 1,-13 0zM15.3,15.3L20.5,20.5',
+}
+const SOLID = {
+  star: 'M12,17.27L18.18,21l-1.64,-7.03L22,9.24l-7.19,-0.61L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21z',
+  starOutline: 'M22,9.24l-7.19,-0.62L12,2 9.19,8.63 2,9.24l5.46,4.73L5.82,21 12,17.27 18.18,21l-1.63,-7.03L22,9.24zM12,15.4l-3.76,2.27 1,-4.28 -3.32,-2.88 4.38,-0.38L12,6.1l1.71,4.04 4.38,0.38 -3.32,2.88 1,4.28L12,15.4z',
+  done: 'M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8l-9,9z',
+  bell: 'M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z',
+  repeat: 'M7,7h10v3l4,-4 -4,-4v3H5v6h2V7zM17,17H7v-3l-4,4 4,4v-3h12v-6h-2v4z',
+  calendar: 'M19,4h-1V2h-2v2H8V2H6v2H5C3.9,4 3,4.9 3,6v14c0,1.1 0.9,2 2,2h14c1.1,0 2,-0.9 2,-2V6C21,4.9 20.1,4 19,4zM19,20H5V10h14V20zM19,8H5V6h14V8z',
+  delete: 'M6,19c0,1.1 0.9,2 2,2h8c1.1,0 2,-0.9 2,-2V7H6v12zM19,4h-3.5l-1,-1h-5l-1,1H5v2h14V4z',
+  add: 'M19,13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z',
+  close: 'M19,6.41L17.59,5 12,10.59 6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 12,13.41 17.59,19 19,17.59 13.41,12z',
+  more: 'M12,8c1.1,0 2,-0.9 2,-2s-0.9,-2 -2,-2 -2,0.9 -2,2 0.9,2 2,2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,16c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z',
+  expand: 'M16.59,8.59L12,13.17 7.41,8.59 6,10l6,6 6,-6z',
+  drag: 'M20,9H4v2h16V9zM4,15h16v-2H4V15z',
+}
+function icon(name, color) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), path = document.createElementNS(svg.namespaceURI, 'path')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  svg.setAttribute('aria-hidden', 'true')
+  if (SOLID[name]) svg.classList.add('solid')
+  if (color) svg.style.color = `var(--${color})`
+  path.setAttribute('d', ICONS[name] ?? SOLID[name])
+  svg.append(path)
+  return svg
+}
+const iconButton = (name, label, onclick, props = {}) =>
+  el('button', { type: 'button', className: 'icon', title: label, ariaLabel: label, onclick, ...props }, icon(name))
+
+/**
+ * Makes `parent` show these [key, make, update] children, in this order. Elements that stay are kept,
+ * so what you are typing in, and where you are, doesn't get lost when something arrives from the phone.
+ */
+function show(parent, children) {
+  const old = new Map([...parent.children].map(it => [it.dataset.key, it]))
+  children.forEach(([key, make, update], i) => {
+    let node = old.get(key)
+    old.delete(key)
+    if (!node) { node = make(); node.dataset.key = key }
+    update?.(node)
+    if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] ?? null)
+  })
+  old.forEach(it => it.remove())
+}
+/** Works like a button. Firefox can't drag real buttons, or anything by a button inside it. */
+const pressable = (className, action, ...children) => el('div', { className, role: 'button', tabIndex: 0, onclick: action,
+  onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); action() } } }, ...children)
+const setClass = (node, classes) => { for (const name in classes) node.classList.toggle(name, !!classes[name]) }
+function setButton(button, name, label) {
+  if (button.title === label) return
+  button.title = button.ariaLabel = label
+  button.replaceChildren(icon(name))
+}
+
+// ---------------------------------------------------------------- texts about dates
+
+const format = (day, options) => new Intl.DateTimeFormat(locale, { timeZone: 'UTC', ...options }).format(dateOf(day))
+const SHORT = { weekday: 'short', day: 'numeric', month: 'short' }
+function dayText(day, today = localDay()) {
+  if (day === today) return t('today')
+  if (day === today + 1) return t('tomorrow')
+  if (day === today - 1) return t('yesterday')
+  const sameYear = dateOf(day).getUTCFullYear() === dateOf(today).getUTCFullYear()
+  return format(day, sameYear ? SHORT : { ...SHORT, year: 'numeric' })
+}
+const timeText = minutes => format(minutes / DAY_MINUTES, { hour: 'numeric', minute: '2-digit' })
+const reminderText = minutes => t('dayTime', dayText(Math.floor(minutes / DAY_MINUTES)), timeText(minutes))
+const weekdayName = day => format(3 + day, { weekday: 'short' }) // 1970-01-05 was a Monday.
+/** Null on Sundays, when next Monday is the same as tomorrow. */
+const nextMonday = today => weekday(today) === 7 ? null : mondayOf(today) + 7
+function repeatText({ every, unit, weekdays }) {
+  if (every === 1 && weekdays.join() === WORKDAYS.join()) return t('workdays')
+  const i = 'DWMY'.indexOf(unit)
+  const text = every === 1 ? t(['daily', 'weekly', 'monthly', 'yearly'][i]) : t('every', every, t(['days', 'weeks', 'months', 'years'][i]))
+  return weekdays.length ? t('onDays', text, weekdays.map(weekdayName).join(', ')) : text
+}
+
+// ---------------------------------------------------------------- menus, dialogs and messages
+
+let closePopup = () => {}
+/** A menu below a button. Choices are [text, action]. */
+function openMenu(button, choices) {
+  closePopup()
+  const popup = el('div', { className: 'popup', role: 'menu' }, ...choices.filter(Boolean).map(([text, action, className]) =>
+    el('button', { type: 'button', role: 'menuitem', className, onclick: () => { closePopup(); button.focus(); action() } }, text)))
+  document.body.append(popup)
+  const place = button.getBoundingClientRect(), size = popup.getBoundingClientRect()
+  popup.style.left = Math.max(8, Math.min(place.left, innerWidth - size.width - 8)) + 'px'
+  popup.style.top = (place.bottom + size.height + 8 < innerHeight ? place.bottom + 4 : Math.max(8, place.top - size.height - 4)) + 'px'
+  popup.firstChild.focus()
+  popup.onkeydown = e => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+    if (step) popup.children[([...popup.children].indexOf(document.activeElement) + step + popup.children.length) % popup.children.length].focus()
+    if (e.key === 'Escape' || e.key === 'Tab') { closePopup(); button.focus() }
+    if (step || e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation() }
+  }
+  const outside = e => { if (!popup.contains(e.target)) closePopup() }
+  document.addEventListener('pointerdown', outside, true)
+  closePopup = () => { popup.remove(); document.removeEventListener('pointerdown', outside, true); closePopup = () => {} }
+}
+/** Calls `onSave` with nothing; returning a text, or a promise of one, shows that as a problem and keeps the dialog open. */
+function openDialog(title, content, saveText, onSave, danger = false) {
+  const error = el('p', { className: 'error', role: 'alert', hidden: true })
+  const save = el('button', { className: danger ? 'plain danger' : 'main' }, saveText)
+  const dialog = el('dialog', { onclose: () => dialog.remove() },
+    el('form', { onsubmit: async e => {
+      e.preventDefault()
+      let problem = onSave()
+      if (problem instanceof Promise) {
+        save.disabled = true
+        problem = await problem
+        save.disabled = false
+      }
+      if (!problem) return dialog.close()
+      error.textContent = problem
+      error.hidden = false
+    } }, el('h2', {}, title), ...content, error, el('div', { className: 'buttons' },
+      el('button', { type: 'button', className: 'plain', onclick: () => dialog.close() }, t('cancel')), save)))
+  document.body.append(dialog)
+  dialog.showModal()
+}
+function askListName(title, name, onSave) {
+  const input = el('input', { value: name, required: true, maxLength: 500, ariaLabel: t('listName') })
+  openDialog(title, [input], t('save'), () => { if (input.value.trim()) onSave(input.value) })
+  input.select()
+}
+function askDate(day, onSave) {
+  const input = el('input', { type: 'date', required: true, ariaLabel: t('dueDate'), max: '9999-12-31' })
+  input.valueAsNumber = day * DAY
+  openDialog(t('pickDate'), [input], t('save'), () => { onSave(input.valueAsNumber / DAY) })
+}
+function askDateTime(minutes, onSave) {
+  const input = el('input', { type: 'datetime-local', required: true, ariaLabel: t('pickDateTime'), max: '9999-12-31T23:59' })
+  input.valueAsNumber = minutes * 60_000
+  openDialog(t('pickDateTime'), [input], t('save'), () => {
+    const picked = Math.floor(input.valueAsNumber / 60_000)
+    if (picked <= wallNow()) return t('timePassed')
+    onSave(picked)
+  })
+}
+function askRepeat(current, onSave) {
+  const every = el('input', { type: 'number', min: 1, max: 999, step: 1, required: true, value: current?.every ?? 2, ariaLabel: t('repeatEvery') })
+  const unit = el('select', { ariaLabel: t('repeatEvery'), onchange: () => { days.hidden = unit.value !== 'W' } },
+    ...[['D', 'days'], ['W', 'weeks'], ['M', 'months'], ['Y', 'years']].map(([value, text]) => el('option', { value }, t(text))))
+  unit.value = current?.unit ?? 'W'
+  const boxes = [1, 2, 3, 4, 5, 6, 7].map(day => el('input', { type: 'checkbox', value: day, checked: current?.weekdays.includes(day) }))
+  const days = el('div', { className: 'days', hidden: unit.value !== 'W' },
+    ...boxes.map((box, i) => el('label', { className: 'check' }, box, weekdayName(i + 1))))
+  openDialog(t('repeatEvery'), [every, unit, days], t('save'), () => {
+    const weekdays = unit.value === 'W' ? boxes.filter(it => it.checked).map(it => Number(it.value)) : []
+    onSave({ every: Number(every.value), unit: unit.value, weekdays, dayOfMonth: null })
+  })
+}
+const dueChoices = (due, onChange) => {
+  const today = localDay(), monday = nextMonday(today)
+  return [
+    [t('today'), () => onChange(today)], [t('tomorrow'), () => onChange(today + 1)],
+    monday && [t('nextMonday'), () => onChange(monday)],
+    [t('pickDate'), () => askDate(due ?? today, onChange)],
+    due !== null && [t('removeDue'), () => onChange(null)],
+  ]
+}
+
+let toastTimer
+function offerUndo(text, undo) {
+  showToast(text, el('button', { type: 'button', onclick: () => { $('toast').hidden = true; act(undo) } }, t('undo')))
+}
+function showToast(...content) {
+  clearTimeout(toastTimer)
+  $('toast').replaceChildren(...content)
+  $('toast').hidden = false
+  toastTimer = setTimeout(() => { $('toast').hidden = true }, 10_000)
+}
+
+// ---------------------------------------------------------------- moving by dragging or with the keyboard
+
+let dragged = null
+/** `order` gives the ids on screen, `save` puts an id right below another one, or on top. */
+function movable(node, handle, id, order, save) {
+  handle.draggable = true
+  handle.addEventListener('dragstart', e => {
+    dragged = { id, parent: node.parentNode }
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', '')
+    e.dataTransfer.setDragImage(node, 20, 20)
+    setTimeout(() => node.classList.add('dragged'))
+  })
+  handle.addEventListener('dragend', () => { dragged = null; node.classList.remove('dragged'); render() })
+  const isBelow = e => { const box = node.getBoundingClientRect(); return e.clientY > box.top + box.height / 2 }
+  const allowed = () => dragged?.parent === node.parentNode && dragged.id !== id && order().includes(id) && order().includes(dragged.id)
+  node.addEventListener('dragover', e => {
+    if (!allowed()) return
+    e.preventDefault()
+    setClass(node, { above: !isBelow(e), below: isBelow(e) })
+  })
+  node.addEventListener('dragleave', () => setClass(node, { above: false, below: false }))
+  node.addEventListener('drop', e => {
+    setClass(node, { above: false, below: false })
+    if (!allowed()) return
+    e.preventDefault()
+    const { id: moved } = dragged, others = order().filter(it => it !== moved)
+    const above = isBelow(e) ? id : others[others.indexOf(id) - 1] ?? null
+    dragged = null
+    act(() => save(moved, above))
+  })
+  node.addEventListener('keydown', e => {
+    const step = e.altKey && { ArrowUp: -1, ArrowDown: 1 }[e.key]
+    const now = order(), place = now.indexOf(id)
+    if (!step || place < 0) return
+    e.preventDefault()
+    if (place + step < 0 || place + step >= now.length) return
+    const focused = document.activeElement, others = now.filter(it => it !== id)
+    act(() => save(id, others[place + step - 1] ?? null))
+    focused.focus()
+  })
+}
+
+// ---------------------------------------------------------------- what is on screen
+
+/** The lists that fill themselves. A view is one of these, or the id of a list. */
+const AUTOMATIC = ['today', 'important', 'planned', 'all', 'completed']
+const screen = { view: 'today', task: null, showDone: false, addDue: null, search: '' }
+/** The order of the tasks on screen that can be moved, and how to save it. */
+let order = [], saveOrder = null
+
+function openView(view) {
+  Object.assign(screen, { view, search: '', showDone: false, addDue: null })
+  $('search').value = ''
+  $('app').classList.remove('menu')
+  openTask(null)
+  $('tasks').scrollTop = 0
+}
+function openTask(id) {
+  screen.task = id
+  $('details').replaceChildren()
+  render()
+}
+
+function render() {
+  if (!data.user || dragged) return
+  const lists = getLists(), tasks = getTasks(), today = localDay()
+  if (!AUTOMATIC.includes(screen.view) && !lists.some(it => it.id === screen.view)) screen.view = 'today'
+  renderSide(lists, tasks)
+  renderTasks(lists, tasks, today)
+  renderDetails(lists, tasks.find(it => it.id === screen.task), today)
+  renderStatus()
+}
+
+function renderSide(lists, tasks) {
+  const open = tasks.filter(isOpen)
+  const row = (view, name, color, text, count, own = false) => [view,
+    () => {
+      const node = pressable('nav', () => openView(view), icon(name, color), el('span'), el('small'))
+      if (own) movable(node, node, view, () => ownLists().map(it => it.id), moveList)
+      return node
+    },
+    node => {
+      node.children[1].textContent = node.title = text
+      node.children[2].textContent = count || ''
+      setClass(node, { on: screen.view === view && !screen.search })
+    }]
+  const first = lists.find(it => it.id === FIRST_LIST)
+  const listRow = (list, name, color) => row(list.id, name, color, list.name, open.filter(it => it.listId === list.id).length, list !== first)
+  show($('lists'), [
+    row('today', 'today', 'slate', t('today'), getDue(tasks).length),
+    row('important', 'starOutline', 'rose', t('important'), open.filter(it => it.important).length),
+    row('planned', 'planned', 'teal', t('planned'), open.filter(it => it.dueDay !== null).length),
+    row('all', 'all', 'blue', t('allTasks'), open.length),
+    row('completed', 'completed', 'rust', t('completed'), 0),
+    ['line', () => el('hr')],
+    ...first ? [listRow(first, 'home', 'blue')] : [],
+    ...lists.filter(it => it !== first).map(it => listRow(it, 'list', 'indigo')),
+  ])
+}
+
+function renderTasks(lists, tasks, today) {
+  const { view, search } = screen
+  const list = lists.find(it => it.id === view), open = tasks.filter(isOpen)
+  const completed = () => tasks.filter(it => !isOpen(it)).sort(byCompleted)
+  let title, empty, shown = [], done = [], groups = null
+  order = []
+  saveOrder = null
+  if (search) {
+    const words = search.toLocaleLowerCase(locale).split(/\s+/).filter(Boolean)
+    const steps = new Map()
+    all('step').forEach(it => steps.set(it.taskId, (steps.get(it.taskId) ?? '') + '\n' + it.title))
+    const found = it => {
+      const text = `${it.title}\n${it.notes}${steps.get(it.id) ?? ''}`.toLocaleLowerCase(locale)
+      return words.every(word => text.includes(word))
+    }
+    title = t('results'); empty = t('nothingFound')
+    shown = open.filter(found).sort(compare(...byList))
+    done = completed().filter(found)
+  } else if (view === 'today') {
+    title = t('today'); empty = t('nothingToday')
+    shown = getDue(tasks)
+    done = completed().filter(it => it.completedAt >= startOfDay(today))
+    saveOrder = moveInToday
+  } else if (view === 'important') {
+    title = t('important'); empty = t('nothingImportant')
+    shown = open.filter(it => it.important).sort(compare(...byList))
+  } else if (view === 'planned') {
+    title = t('planned'); empty = t('nothingPlanned')
+    shown = open.filter(it => it.dueDay !== null).sort(compare(it => it.dueDay, ...byList))
+    groups = it => {
+      const name = it.dueDay < today ? 'overdue' : it.dueDay === today ? 'today' : it.dueDay === today + 1 ? 'tomorrow' : 'later'
+      return [name, t(name)]
+    }
+  } else if (view === 'all') {
+    title = t('allTasks'); empty = t('nothingOpen')
+    shown = open.sort(compare(it => it.list.index, ...byPosition))
+    groups = it => [it.listId, it.list.name]
+  } else if (view === 'completed') {
+    title = t('completed'); empty = t('nothingCompleted')
+    shown = completed().slice(0, 500)
+  } else {
+    title = list.name; empty = t('noTasks')
+    shown = open.filter(it => it.listId === view).sort(compare(...byPosition))
+    done = completed().filter(it => it.listId === view)
+    saveOrder = moveTask
+  }
+  if (saveOrder) order = shown.map(it => it.id)
+
+  document.title = search || view === 'today' ? 'My To Do' : `${title} · My To Do`
+  show($('head'), [
+    ['menu', () => iconButton('list', t('menu'), () => $('app').classList.toggle('menu'), { id: 'menu-button' })],
+    ['title', () => el('div', {}, el('h1'), el('p', { className: 'soft' })), node => {
+      node.children[0].textContent = title
+      const date = view === 'today' && !search ? format(today, { weekday: 'long', day: 'numeric', month: 'long' }) : ''
+      node.children[1].textContent = date.charAt(0).toLocaleUpperCase(locale) + date.slice(1)
+    }],
+    ...list && !search ? [['more-' + view, () => iconButton('more', t('more'), e => openListMenu(e.currentTarget, view))]] : [],
+  ])
+
+  const steps = new Map()
+  all('step').forEach(it => {
+    const count = steps.get(it.taskId) ?? [0, 0]
+    steps.set(it.taskId, [count[0] + !isOpen(it), count[1] + 1])
+  })
+  const row = task => [task.id, () => makeTask(task.id), node => updateTask(node, task, steps.get(task.id), today, !list && view !== 'all' || !!search)]
+  const rows = []
+  if (!data.loaded) rows.push(['loading', () => el('p', { className: 'soft' }, t('loading'))])
+  else if (!shown.length && !done.length || view === 'today' && !shown.length && !search) rows.push(['empty-' + empty, () => el('p', { className: 'soft' }, empty)])
+  let last = null
+  shown.forEach(task => {
+    const [group, name] = groups?.(task) ?? []
+    if (group && group !== last) rows.push(['group-' + group, () => el('h2', { className: group === 'overdue' ? 'group late' : 'group' }),
+      node => { node.textContent = name }])
+    last = group
+    rows.push(row(task))
+  })
+  if (done.length) {
+    rows.push(['done', () => el('button', { type: 'button', id: 'done-button', onclick: () => { screen.showDone = !screen.showDone; render() } },
+      icon('expand'), el('span')), node => {
+      node.ariaExpanded = String(screen.showDone)
+      node.children[1].textContent = `${t('completed')} ${done.length}`
+    }])
+    if (screen.showDone) rows.push(...done.slice(0, 500).map(row))
+  }
+  show($('tasks'), rows)
+
+  const canAdd = data.loaded && !search && (list || view !== 'completed' && defaultList())
+  $('add').hidden = !canAdd
+  if (canAdd) {
+    $('add-title').placeholder = list ? t('addTask') : `${t('addTask')} (${t('inList', canAdd.name)})`
+    $('add-due').hidden = view === 'today'
+    // Without a due date, a new task would not be in Planned.
+    if (view === 'planned') screen.addDue ??= today
+    setClass($('add-due'), { on: screen.addDue !== null })
+    $('add-due').lastChild.textContent = screen.addDue === null ? '' : dayText(screen.addDue, today)
+  }
+}
+
+function openListMenu(button, id) {
+  openMenu(button, [
+    [t('renameList'), () => askListName(t('renameList'), get(id).name, name => act(() => renameList(id, name)))],
+    // The standard list is where tasks go that were added in an automatic list.
+    id !== FIRST_LIST && [t('deleteList'), () => openDialog(t('deleteListQuestion', get(id).name), [el('p', {}, t('deleteListText'))], t('delete'),
+      () => { act(() => deleteList(id)) }, true), 'danger'],
+  ])
+}
+
+function tick(id, done) {
+  act(() => setDone(id, done))
+  // Outside its own list the task leaves the screen, so offer a way back after a wrong click.
+  if (!get(screen.view) || screen.search) offerUndo(t(done ? 'taskDone' : 'taskOpen'), () => setDone(id, !done))
+}
+const tickButton = onclick => el('button', { type: 'button', className: 'tick', onclick })
+function setTick(button, done) {
+  setButton(button, done ? 'done' : 'circle', t(done ? 'markOpen' : 'markDone'))
+  setClass(button, { on: done })
+}
+const starButton = id => el('button', { type: 'button', className: 'star', onclick: () => act(() => setImportant(id, !get(id).important)) })
+function setStar(button, important) {
+  setButton(button, important ? 'star' : 'starOutline', t(important ? 'removeStar' : 'markImportant'))
+  setClass(button, { on: important })
+}
+function makeTask(id) {
+  const node = el('div', { className: 'task' },
+    tickButton(() => tick(id, isOpen(get(id)))),
+    pressable('open', () => openTask(screen.task === id ? null : id), el('span', { className: 'title' }), el('span', { className: 'info' })),
+    starButton(id))
+  movable(node, node, id, () => order, (moved, above) => saveOrder(moved, above))
+  return node
+}
+function updateTask(node, task, steps, today, showList) {
+  const [button, open, star] = node.children, done = !isOpen(task)
+  setTick(button, done)
+  setStar(star, task.important)
+  setClass(node, { done, on: screen.task === task.id })
+  node.draggable = order.includes(task.id)
+  open.children[0].textContent = task.title
+  const parts = [
+    showList && [task.list.name], steps && [t('stepsDone', ...steps)],
+    task.dueDay !== null && [dayText(task.dueDay, today), done || task.dueDay > today ? '' : task.dueDay === today ? 'now' : 'late'],
+    task.notes.trim() && [task.notes.trim().split('\n')[0]],
+  ].filter(Boolean).flatMap(([text, className], i) => [i > 0 && '·', el('span', { className }, text)]).filter(Boolean)
+  if (task.remindAt !== null && !done) parts.push(icon('bell'))
+  if (task.repeat !== null) parts.push(icon('repeat'))
+  open.children[1].replaceChildren(...parts)
+}
+
+// -------- the panel with one task
+
+function renderDetails(lists, task, today) {
+  if (!task) screen.task = null
+  $('details').hidden = !task
+  $('app').classList.toggle('open', !!task)
+  if (!task) return
+  if (!$('details').children.length) $('details').append(...makeDetails(task.id))
+  const done = !isOpen(task)
+  setTick($('task-tick'), done)
+  setStar($('task-star'), task.important)
+  // A text belongs to the keyboard while you type in it; the rest follows the storage.
+  const fill = (input, value) => { if (document.activeElement !== input && input.value !== value) input.value = value }
+  fill($('title'), task.title)
+  fill($('notes'), task.notes)
+  fitTitle()
+
+  show($('steps'), getSteps(task.id).map(step => [step.id, () => makeStep(step.id), node => {
+    setTick(node.children[0], !isOpen(step))
+    setClass(node, { done: !isOpen(step) })
+    fill(node.children[1], step.title)
+  }]))
+
+  setOption($('due'), task.dueDay !== null, task.dueDay === null ? t('addDue') : t('due', dayText(task.dueDay, today)),
+    !done && task.dueDay !== null && task.dueDay < today)
+  setOption($('reminder'), task.remindAt !== null, task.remindAt === null ? t('addReminder') : t('reminderAt', reminderText(task.remindAt)))
+  $('reminder-hint').hidden = task.remindAt === null
+  const repeat = parseRepeat(task.repeat)
+  setOption($('repeat'), !!repeat, repeat ? t('repeats', repeatText(repeat)) : t('addRepeat'))
+  show($('list'), lists.map(it => [it.id, () => el('option', { value: it.id }), node => { node.textContent = it.name }]))
+  $('list').value = task.listId
+}
+function fitTitle() {
+  $('title').style.height = 'auto'
+  $('title').style.height = $('title').scrollHeight + 2 + 'px'
+}
+function setOption(node, on, text, late = false) {
+  node.firstChild.lastChild.textContent = text
+  node.lastChild.hidden = !on
+  setClass(node, { on, late })
+}
+function option(id, name, removeText, choices, onRemove) {
+  return el('div', { id, className: 'option' },
+    el('button', { type: 'button', onclick: e => openMenu(e.currentTarget, choices()) }, icon(name), el('span')),
+    iconButton('close', removeText, onRemove))
+}
+const MORNING = 9 * 60
+function reminderChoices(id) {
+  const today = localDay(), now = wallNow(), monday = nextMonday(today), { dueDay, remindAt } = get(id)
+  const at = (day, minutes = MORNING) => day * DAY_MINUTES + minutes
+  const set = minutes => act(() => change('task', id, { remindAt: minutes }))
+  const later = Math.floor((now + 180) / 60) * 60
+  const start = at(Math.max(today, dueDay ?? today))
+  return [
+    later < at(today + 1, 0) && [t('laterToday', timeText(later)), () => set(later)],
+    [t('dayTime', t('tomorrow'), timeText(MORNING)), () => set(at(today + 1))],
+    monday && [t('dayTime', t('nextMonday'), timeText(MORNING)), () => set(at(monday))],
+    dueDay > today + 1 && [t('onDueDate', timeText(MORNING)), () => set(at(dueDay))],
+    [t('pickDateTime'), () => askDateTime(remindAt > now ? remindAt : start > now ? start : Math.floor(now / 60 + 1) * 60, set)],
+  ]
+}
+function repeatChoices(id) {
+  const set = repeat => act(() => setRepeat(id, repeat))
+  return [
+    ...[['D', []], ['W', WORKDAYS], ['W', []], ['M', []], ['Y', []]].map(([unit, weekdays]) => {
+      const repeat = { every: 1, unit, weekdays, dayOfMonth: null }
+      return [repeatText(repeat), () => set(repeat)]
+    }),
+    [t('custom'), () => askRepeat(parseRepeat(get(id).repeat), set)],
+  ]
+}
+function makeDetails(id) {
+  const edit = fields => act(() => change('task', id, fields), true)
+  const newStep = el('input', { placeholder: t('addStep'), ariaLabel: t('addStep'), maxLength: 5000 })
+  const setDay = day => act(() => setDue(id, day))
+  return [
+    el('div', {},
+      el('div', { className: 'head' },
+        el('button', { type: 'button', id: 'task-tick', className: 'tick', onclick: () => tick(id, isOpen(get(id))) }),
+        el('textarea', { id: 'title', rows: 1, maxLength: 5000, ariaLabel: t('task'),
+          // Without a name, the old one is kept.
+          oninput: e => { fitTitle(); const title = e.target.value.replace(/\s*\n\s*/g, ' ').trim(); if (title) edit({ title }) },
+          onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur() } },
+          onblur: render }),
+        Object.assign(starButton(id), { id: 'task-star' })),
+      el('div', { id: 'steps' }),
+      el('form', { id: 'add-step', onsubmit: e => {
+        e.preventDefault()
+        act(() => addStep(id, newStep.value))
+        newStep.value = ''
+      } }, icon('add'), newStep),
+      option('due', 'calendar', t('removeDue'), () => dueChoices(get(id).dueDay, setDay), () => setDay(null)),
+      option('reminder', 'bell', t('removeReminder'), () => reminderChoices(id), () => act(() => change('task', id, { remindAt: null }))),
+      el('p', { id: 'reminder-hint', className: 'hint' }, t('reminderHint')),
+      option('repeat', 'repeat', t('removeRepeat'), () => repeatChoices(id), () => act(() => setRepeat(id, null))),
+      el('label', { className: 'field' }, t('list'), el('select', { id: 'list', onchange: e => { const { value } = e.target; act(() => moveToList(id, value)) } })),
+      el('label', { className: 'field' }, t('notes'),
+        el('textarea', { id: 'notes', maxLength: 100_000, oninput: e => edit({ notes: e.target.value }), onblur: render }))),
+    el('footer', {},
+      iconButton('close', t('close'), () => openTask(null)),
+      iconButton('delete', t('deleteTask'), () => {
+        act(() => change('task', id, { deletedAt: Date.now() }))
+        offerUndo(t('taskDeleted'), () => change('task', id, { deletedAt: null }))
+      })),
+  ]
+}
+function makeStep(id) {
+  const grip = el('span', { className: 'grip', title: t('move') }, icon('drag'))
+  const node = el('div', { className: 'step' },
+    tickButton(() => act(() => change('step', id, { completedAt: isOpen(get(id)) ? Date.now() : null }))),
+    el('input', { ariaLabel: t('subtask'), maxLength: 5000, onblur: render,
+      oninput: e => { const title = e.target.value.trim(); if (title) act(() => change('step', id, { title }), true) },
+      onkeydown: e => { if (e.key === 'Enter') e.target.blur() } }),
+    grip,
+    iconButton('close', t('deleteStep'), () => act(() => change('step', id, { deletedAt: Date.now() }))))
+  movable(node, grip, id, () => getSteps(get(id).taskId).map(it => it.id), moveStep)
+  return node
+}
+
+// -------- status, signing in and out
+
+function renderStatus() {
+  const waiting = data.unsent.size
+  $('status').firstChild.textContent = !data.user ? '' : sync.problem
+    ? waiting ? t('unsaved', sync.problem, waiting) : sync.problem
+    : !data.loaded ? t('loading') : waiting ? t('saving') : t('saved')
+  setClass($('status'), { bad: sync.problem })
+}
+
+function start(user) {
+  // After signing in again as the same person, changes that were not sent yet are still here.
+  if (data.user !== user) Object.assign(data, { user, rows: new Map(), unsent: new Map(), since: 0, loaded: false })
+  Object.assign(sync, { problem: null, delay: 0 })
+  $('login').hidden = true
+  $('login').replaceChildren()
+  $('app').hidden = false
+  render()
+  syncNow()
+}
+function showLogin(message = '') {
+  clearTimeout(sync.timer)
+  $('app').hidden = true
+  const email = el('input', { type: 'email', name: 'email', autocomplete: 'username', required: true, value: account.get()?.email ?? '' })
+  const password = el('input', { type: 'password', name: 'password', autocomplete: 'current-password', required: true })
+  const stay = el('input', { type: 'checkbox' })
+  const error = el('p', { className: 'error', role: 'alert' }, message)
+  const button = el('button', { className: 'main', style: 'text-align: center' }, t('signIn'))
+  $('login').replaceChildren(el('form', { onsubmit: async e => {
+    e.preventDefault()
+    button.disabled = true
+    error.textContent = ''
+    try {
+      const signedIn = tokens(await post('/auth/v1/token?grant_type=password', { email: email.value.trim(), password: password.value }))
+      account.set(signedIn, stay.checked)
+      start(signedIn.user)
+    } catch (e) {
+      error.textContent = e.code === 'invalid_credentials' ? t('wrongPassword') : e instanceof OfflineError ? t('offline') : t('server', e.message)
+    }
+    button.disabled = false
+  } }, el('h1', {}, 'My To Do'), el('p', { className: 'soft' }, t('intro')),
+    el('label', { className: 'field' }, t('email'), email), el('label', { className: 'field' }, t('password'), password),
+    // Opened as a file, any other file on this computer could read a sign-in that stays.
+    el('label', { className: 'check', hidden: location.protocol === 'file:' }, stay, t('stay')), error, button))
+  $('login').hidden = false
+  email.focus()
+}
+function askPassword() {
+  const field = (name, autocomplete, more = {}) => el('input', { type: 'password', name, autocomplete, required: true, ...more })
+  const old = field('old-password', 'current-password'), again = field('repeat-password', 'new-password')
+  const fresh = field('new-password', 'new-password', { minLength: MIN_PASSWORD })
+  const label = (text, input) => el('label', { className: 'field' }, text, input)
+  openDialog(t('changePassword'), [
+    el('p', { className: 'soft' }, t('changePasswordText')),
+    // Tells a password manager which password this is.
+    el('input', { type: 'email', autocomplete: 'username', value: account.get()?.email ?? '', readOnly: true, hidden: true }),
+    label(t('oldPassword'), old), label(t('newPassword', MIN_PASSWORD), fresh), label(t('repeatPassword'), again),
+  ], t('save'), async () => {
+    if (fresh.value !== again.value) return t('notTheSame')
+    try { await changePassword(old.value, fresh.value) } catch (e) {
+      if (e instanceof OfflineError) return t('offline')
+      if (e instanceof SignedOutError) return t('signInAgain')
+      return { invalid_credentials: t('wrongOldPassword'), same_password: t('samePassword'), weak_password: t('weakPassword') }[e.code] ?? t('server', e.message)
+    }
+    showToast(t('passwordChanged'))
+  })
+}
+function signOut() {
+  const leave = () => {
+    const now = account.get()
+    account.clear()
+    forget()
+    // Only tidies up at the server, so it doesn't matter if this fails.
+    if (now) post('/auth/v1/logout?scope=local', {}, now.access).catch(() => {})
+  }
+  if (!data.unsent.size) return leave()
+  openDialog(t('signOut'), [el('p', {}, t('signOutUnsaved'))], t('signOut'), () => { leave() }, true)
+}
+/** Leaves nothing of the tasks in the page. */
+function forget() {
+  Object.assign(data, { user: null, rows: new Map(), unsent: new Map(), since: 0, loaded: false })
+  Object.assign(screen, { view: 'today', task: null, search: '', addDue: null, showDone: false })
+  for (const id of ['lists', 'head', 'tasks', 'details']) $(id).replaceChildren()
+  $('search').value = $('add-title').value = ''
+  $('toast').hidden = true
+  document.title = 'My To Do'
+  showLogin()
+}
+
+// ---------------------------------------------------------------- start
+
+$('search').placeholder = $('search').ariaLabel = t('search')
+$('search').oninput = e => { screen.search = e.target.value.trim(); render() }
+$('new-list').append(icon('add'), t('newList'))
+$('new-list').onclick = () => askListName(t('newList'), '', name => openView(act(() => addList(name))))
+$('status').append(el('span'), el('button', { type: 'button', className: 'plain',
+  onclick: e => openMenu(e.currentTarget, [[t('changePassword'), askPassword], [t('signOut'), signOut]]) }, t('account')))
+$('add').append(icon('add'), el('input', { id: 'add-title', maxLength: 5000, ariaLabel: t('addTask'), autocomplete: 'off' }),
+  el('button', { type: 'button', id: 'add-due', className: 'icon', title: t('dueDate'), ariaLabel: t('dueDate'),
+    onclick: e => openMenu(e.currentTarget, dueChoices(screen.addDue, day => { screen.addDue = day; render() })) }, icon('calendar'), el('span')))
+$('add').onsubmit = e => {
+  e.preventDefault()
+  const { view } = screen, list = getLists().find(it => it.id === view) ?? defaultList()
+  const title = $('add-title').value
+  if (!title.trim() || !list) return
+  $('add-title').value = ''
+  const due = view === 'today' ? localDay() : screen.addDue
+  screen.addDue = null
+  act(() => addTask(list.id, title, due, view === 'important'))
+  $('tasks').scrollTop = 0
+}
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !e.defaultPrevented && screen.task && !document.querySelector('dialog[open]')) openTask(null)
+})
+addEventListener('beforeunload', e => { if (data.unsent.size) { syncNow(); e.preventDefault() } })
+addEventListener('online', () => syncSoon())
+addEventListener('focus', () => syncSoon())
+document.addEventListener('visibilitychange', () => syncSoon())
+// Signed out, or in as someone else, in another tab.
+addEventListener('storage', e => {
+  if (e.key !== account.NAME) return
+  const now = account.get()
+  if (data.user && !now) forget()
+  else if (now && now.user !== data.user) { if (data.user) forget(); start(now.user) }
+})
+// Notices a new day.
+let shownDay = localDay()
+setInterval(() => { if (shownDay !== localDay()) { shownDay = localDay(); render() } }, 20_000)
+
+// Inside another website, someone could trick you into clicking something.
+if (window.top !== window.self) document.body.replaceChildren(t('inFrame'))
+else if (account.get()) start(account.get().user)
+else showLogin()
+</script>
+</body>
+</html>
