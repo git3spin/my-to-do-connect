@@ -485,7 +485,7 @@ const BATCH = 100
 const MISSING = {
   list: { deletedAt: null, position: null },
   task: { notes: '', completedAt: null, deletedAt: null, dueDay: null, position: 0, remindAt: null, repeat: null,
-    important: false, todayPosition: null },
+    important: false, todayPosition: null, todayDay: null },
   step: { completedAt: null, deletedAt: null, position: 0 },
 }
 const complete = (kind, fields) => {
@@ -618,9 +618,19 @@ const isOpen = task => task.completedAt === null
 const byList = [it => it.list.createdAt, it => it.list.id, ...byPosition]
 const byCompleted = compare(it => -it.completedAt, it => it.id)
 const openIn = list => all('task').filter(it => it.listId === list && isOpen(it)).sort(compare(...byPosition))
-/** Tasks without a place of their own come first, with starred ones on top; the others in the chosen order. */
-const getDue = (tasks = getTasks()) => tasks.filter(it => isOpen(it) && it.dueDay !== null && it.dueDay <= localDay())
-  .sort(compare(it => it.todayPosition !== null, it => it.todayPosition ?? 0, it => !it.important, it => it.dueDay, ...byList))
+const placedToday = task => task.todayPosition !== null && task.todayDay === localDay()
+/**
+ * Every day starts with the starred tasks on top. Once something is moved, the chosen order counts for the rest of
+ * that day. Tasks that arrive later go on top if they have a star, and otherwise right below the stars at the top.
+ */
+function getDue(tasks = getTasks()) {
+  const due = tasks.filter(it => isOpen(it) && it.dueDay !== null && it.dueDay <= localDay())
+    .sort(compare(it => !it.important, it => it.todayPosition !== null, it => it.todayPosition ?? 0, it => it.dueDay, ...byList))
+  const chosen = due.filter(placedToday).sort(compare(it => it.todayPosition)), waiting = due.filter(it => !placedToday(it))
+  const plain = chosen.findIndex(it => !it.important), top = plain < 0 ? chosen.length : plain
+  return [...waiting.filter(it => it.important), ...chosen.slice(0, top),
+    ...waiting.filter(it => !it.important), ...chosen.slice(top)]
+}
 const defaultList = () => getLists().find(it => it.id === FIRST_LIST)
 
 // -------- changing (the same rules as data/TodoRepository.kt)
@@ -690,12 +700,11 @@ function moveStep(id, above) {
 function moveInToday(id, above) {
   const old = getDue()
   if (!old.some(it => it.id === id)) return
-  // The tasks without a place are on top. Give them one there, so that nothing else changes.
-  const without = old.filter(it => it.todayPosition === null).length
-  const first = old[without]?.todayPosition ?? 0
-  const rows = old.map((it, i) => ({ id: it.id, place: it.todayPosition ?? first - (without - i) * GAP }))
+  // Until the first move of the day, and after new arrivals, not every task has a place for today.
+  const complete = old.every(placedToday)
+  const rows = old.map((it, i) => ({ id: it.id, place: complete ? it.todayPosition : i * GAP }))
   const moved = new Map(move(rows, id, above, 'place'))
-  rows.forEach(it => change('task', it.id, { todayPosition: moved.get(it.id) ?? it.place }))
+  rows.forEach(it => change('task', it.id, { todayPosition: moved.get(it.id) ?? it.place, todayDay: localDay() }))
 }
 /** A star also moves the task to the top of its list and of Today. From there it can be moved. */
 function setImportant(id, important) {
