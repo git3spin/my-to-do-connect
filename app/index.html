@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<!-- The page can only talk to the online storage, and loads nothing from elsewhere. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://mahkzgliexzlxlanjqpi.supabase.co; base-uri 'none'; form-action 'none'">
+<!-- The page can only talk to the online storage, and to its own address to see if there is a newer version. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self' https://mahkzgliexzlxlanjqpi.supabase.co; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title>My To Do</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232F5DA8'/%3E%3Cpath d='M6.5 12.5l3.7 3.7 7.3-8' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
-<style>
+<style id="style">
 /* The same colors as the phone app (ui/Theme.kt and ui/ListsScreen.kt). */
 :root {
   color-scheme: light dark;
@@ -570,6 +570,7 @@ async function syncNow() {
   try {
     await exchange(user)
     Object.assign(sync, { problem: null, delay: 0 })
+    newVersion.restoreView()
   } catch (e) {
     if (e instanceof SignedOutError) sync.problem = 'signedOut'
     else sync.problem = e instanceof OfflineError ? t('offline') : t('server', e instanceof ServerError ? e.message : e.name)
@@ -1412,6 +1413,53 @@ function forget() {
   showLogin()
 }
 
+// ---------------------------------------------------------------- a newer version of this page
+
+/** A tab can stay open for days. Once the page itself was updated, it loads again at a quiet moment. */
+const newVersion = {
+  NAME: 'my-to-do-view',
+  // Up to and including the start of the closing tag, so that something added at the end is noticed too.
+  parts: [document.currentScript.textContent + '</', $('style').textContent + '</'],
+  found: false, checked: Date.now(), used: Date.now(),
+  async check() {
+    if (location.protocol === 'file:' || this.found || Date.now() - this.checked < 600_000) return
+    this.checked = Date.now()
+    try {
+      const response = await fetch(location.pathname, { cache: 'no-cache', signal: AbortSignal.timeout(30_000) })
+      const page = await response.text()
+      // Not when it is something else, such as the login page of a hotel's wifi.
+      this.found = response.ok && page.includes('<title>My To Do</title>') && !this.parts.every(it => page.includes(it))
+    } catch { /* Offline: later. */ }
+  },
+  /** Nothing is being typed, chosen, dragged or saved, and the page wasn't used in the last minute. */
+  quiet() {
+    return data.loaded && !data.unsent.size && !sync.busy && !dragged && $('toast').hidden
+      && (document.hidden || Date.now() - this.used > 60_000)
+      && !document.querySelector('dialog[open], [role=menu]') && !document.activeElement?.matches('input, textarea, select')
+      && ![...document.querySelectorAll('#search, #add-title, #add-step input')].some(it => it.value)
+  },
+  async update() {
+    await this.check()
+    if (!this.found || !this.quiet()) return
+    // At most once an hour, in case the old page keeps coming back.
+    const last = JSON.parse(sessionStorage.getItem(this.NAME))
+    if (last && Date.now() - last.time < 3_600_000) return
+    sessionStorage.setItem(this.NAME, JSON.stringify({ time: Date.now(), view: screen.view, task: screen.task }))
+    location.reload()
+  },
+  /** After loading again, shows the same list and task as before. */
+  restoreView() {
+    const last = JSON.parse(sessionStorage.getItem(this.NAME))
+    if (!last?.view) return
+    sessionStorage.setItem(this.NAME, JSON.stringify({ time: last.time }))
+    openView(last.view)
+    if (last.task && get(last.task)?.deletedAt === null) openTask(last.task)
+  },
+}
+for (const name of ['pointerdown', 'keydown', 'wheel']) {
+  addEventListener(name, () => { newVersion.used = Date.now() }, { capture: true, passive: true })
+}
+
 // ---------------------------------------------------------------- start
 
 $('search').placeholder = $('search').ariaLabel = t('search')
@@ -1440,7 +1488,7 @@ addEventListener('keydown', e => {
 addEventListener('beforeunload', e => { if (data.unsent.size) { syncNow(); e.preventDefault() } })
 addEventListener('online', () => syncSoon())
 addEventListener('focus', () => syncSoon())
-document.addEventListener('visibilitychange', () => syncSoon())
+document.addEventListener('visibilitychange', () => { syncSoon(); newVersion.update() })
 // Signed out, or in as someone else, in another tab.
 addEventListener('storage', e => {
   if (e.key !== account.NAME) return
@@ -1448,9 +1496,9 @@ addEventListener('storage', e => {
   if (data.user && !now) forget()
   else if (now && now.user !== data.user) { if (data.user) forget(); start(now.user) }
 })
-// Notices a new day.
+// Notices a new day, and a new version.
 let shownDay = localDay()
-setInterval(() => { if (shownDay !== localDay()) { shownDay = localDay(); render() } }, 20_000)
+setInterval(() => { if (shownDay !== localDay()) { shownDay = localDay(); render() }; newVersion.update() }, 20_000)
 
 // Inside another website, someone could trick you into clicking something.
 if (window.top !== window.self) document.body.replaceChildren(t('inFrame'))
