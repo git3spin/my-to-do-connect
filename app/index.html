@@ -60,7 +60,8 @@ label.check input { margin: 3px 0 0; }
 #app { height: 100%; display: grid; grid-template-columns: 270px minmax(0, 1fr); }
 #app.open { grid-template-columns: 270px minmax(0, 1fr) 360px; }
 #side { background: var(--side); border-inline-end: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-#side header { padding: 16px 14px 10px; }
+#side header { padding: 14px 14px 10px; }
+#app-name { font-size: 22px; line-height: 1.3; padding: 0 4px 10px; }
 #lists { overflow-y: auto; flex: 1; padding: 0 8px 8px; }
 #lists hr { border: 0; border-top: 1px solid var(--line); margin: 8px; }
 .nav { display: flex; width: 100%; align-items: center; gap: 13px; padding: 9px 10px; border-radius: 8px; }
@@ -89,10 +90,10 @@ label.check input { margin: 3px 0 0; }
 #done-button svg { width: 18px; height: 18px; transform: rotate(-90deg); }
 #done-button[aria-expanded=true] svg { transform: none; }
 .task { display: flex; align-items: center; background: var(--card); border-radius: 8px; margin-bottom: 4px;
-  min-height: 54px; border: 1px solid transparent; }
+  min-height: 48px; border: 1px solid transparent; }
 .task:hover { border-color: var(--line); }
 .task.on { background: var(--chosen); }
-.task .open { flex: 1; min-width: 0; padding: 7px 4px; align-self: stretch; }
+.task .open { flex: 1; min-width: 0; padding: 4px; align-self: stretch; }
 .task .title { display: block; overflow-wrap: anywhere; }
 .task.done .title, .step.done input { text-decoration: line-through; color: var(--soft); }
 .info { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
@@ -168,7 +169,7 @@ dialog h2 { font-size: 18px; }
 <div id="login" hidden></div>
 <div id="app" hidden>
   <nav id="side">
-    <header><input id="search" type="search"></header>
+    <header><div id="app-name">My To Do</div><input id="search" type="search"></header>
     <div id="lists"></div>
     <footer><button id="new-list" class="nav"></button><div id="status" role="status"></div></footer>
   </nav>
@@ -190,6 +191,8 @@ const TEXTS = {
   en: {
     newList: 'New list', listName: 'List name', renameList: 'Rename list', deleteList: 'Delete list',
     deleteListQuestion: 'Delete “%1”?', deleteListText: 'All tasks in this list will be deleted too. You can’t undo this.',
+    deleteAll: 'Delete all', deleteCompletedQuestion: 'Delete all completed tasks?',
+    deleteCompletedText: 'They are deleted from all your lists and devices (%1 in total). Open tasks stay. You can’t undo this.',
     addTask: 'Add a task', noTasks: 'Nothing to do here.',
     completed: 'Completed', task: 'Task', notes: 'Notes', deleteTask: 'Delete task', taskDeleted: 'Task deleted', undo: 'Undo',
     save: 'Save', cancel: 'Cancel', delete: 'Delete', close: 'Close', more: 'More options', markDone: 'Mark as done',
@@ -227,6 +230,8 @@ const TEXTS = {
   nl: {
     newList: 'Nieuwe lijst', listName: 'Naam van de lijst', renameList: 'Lijst hernoemen', deleteList: 'Lijst verwijderen',
     deleteListQuestion: '“%1” verwijderen?', deleteListText: 'Alle taken in deze lijst worden ook verwijderd. Je kunt dit niet ongedaan maken.',
+    deleteAll: 'Alles verwijderen', deleteCompletedQuestion: 'Alle voltooide taken verwijderen?',
+    deleteCompletedText: 'Ze worden verwijderd uit al je lijsten en van al je apparaten (%1 in totaal). Open taken blijven staan. Je kunt dit niet ongedaan maken.',
     addTask: 'Taak toevoegen', noTasks: 'Niets te doen in deze lijst.',
     completed: 'Voltooid', task: 'Taak', notes: 'Notities', deleteTask: 'Taak verwijderen', taskDeleted: 'Taak verwijderd', undo: 'Ongedaan maken',
     save: 'Opslaan', cancel: 'Annuleren', delete: 'Verwijderen', close: 'Sluiten', more: 'Meer opties', markDone: 'Markeren als voltooid',
@@ -1049,7 +1054,7 @@ function renderSide(lists, tasks) {
     row('important', 'starOutline', 'rose', t('important'), open.filter(it => it.important).length),
     row('planned', 'planned', 'teal', t('planned'), open.filter(it => it.dueDay !== null).length),
     row('all', 'all', 'blue', t('allTasks'), open.length),
-    row('completed', 'completed', 'rust', t('completed'), 0),
+    row('completed', 'completed', 'rust', t('completed'), tasks.length - open.length),
     ['line', () => el('hr')],
     ...first ? [listRow(first, 'home', 'blue')] : [],
     ...lists.filter(it => it !== first).map(it => listRow(it, 'list', 'indigo')),
@@ -1113,6 +1118,7 @@ function renderTasks(lists, tasks, today) {
       node.children[1].textContent = date.charAt(0).toLocaleUpperCase(locale) + date.slice(1)
     }],
     ...list && !search ? [['more-' + view, () => iconButton('more', t('more'), e => openListMenu(e.currentTarget, view))]] : [],
+    ...view === 'completed' && !search && shown.length ? [['delete-all', () => el('button', { type: 'button', className: 'plain danger', onclick: askDeleteCompleted }, t('deleteAll'))]] : [],
   ])
 
   const steps = new Map()
@@ -1161,6 +1167,15 @@ function openListMenu(button, id) {
     id !== FIRST_LIST && [t('deleteList'), () => openDialog(t('deleteListQuestion', get(id).name), [el('p', {}, t('deleteListText'))], t('delete'),
       () => { act(() => deleteList(id)) }, true), 'danger'],
   ])
+}
+
+// In all lists, also the ones that are not shown. The next one of a repeating task is a task of its own, so it stays.
+function askDeleteCompleted() {
+  const completed = () => getTasks().filter(it => !isOpen(it))
+  openDialog(t('deleteCompletedQuestion'), [el('p', {}, t('deleteCompletedText', completed().length))], t('delete'), () => {
+    const now = Date.now()
+    act(() => completed().forEach(it => change('task', it.id, { deletedAt: now })))
+  }, true)
 }
 
 function tick(id, done) {
@@ -1232,7 +1247,7 @@ function renderDetails(lists, task, today) {
   $('reminder-hint').hidden = task.remindAt === null
   const repeat = parseRepeat(task.repeat)
   setOption($('repeat'), !!repeat, repeat ? t('repeats', repeatText(repeat)) : t('addRepeat'))
-  show($('list'), lists.map(it => [it.id, () => el('option', { value: it.id }), node => { node.textContent = it.name }]))
+  show($('list'), [...lists].sort((a, b) => a.name.localeCompare(b.name, locale)).map(it => [it.id, () => el('option', { value: it.id }), node => { node.textContent = it.name }]))
   $('list').value = task.listId
 }
 function fitTitle() {
