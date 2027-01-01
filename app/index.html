@@ -147,6 +147,18 @@ dialog::backdrop { background: #0006; }
 dialog form { display: grid; gap: 16px; }
 dialog h2 { font-size: 18px; }
 .buttons { display: flex; justify-content: flex-end; gap: 6px; }
+.turn { display: flex; align-items: center; margin: 8px 0 4px; }
+.turn strong { flex: 1; text-align: center; }
+.turn .icon { font-size: 20px; line-height: 1; min-width: 36px; text-align: center; }
+.month { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.month .soft { font-size: 13px; padding: 4px 0; }
+.month button { height: 36px; border-radius: 8px; text-align: center; }
+.month button:hover { background: var(--hover); }
+.month .other { color: var(--soft); opacity: .7; }
+.month .today { color: var(--blue); font-weight: 700; }
+.month .on { background: var(--blue); color: var(--on-blue); font-weight: 700; opacity: 1; }
+.month .on:hover { background: var(--blue); }
+.month .on:focus-visible { outline-offset: 2px; }
 .days { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); background: var(--toast); color: var(--on-toast);
   border-radius: 10px; padding: 6px 8px 6px 18px; display: flex; align-items: center; gap: 12px; z-index: 6; }
@@ -204,6 +216,7 @@ const TEXTS = {
     planned: 'Planned', nothingPlanned: 'No tasks with a due date yet.', nothingCompleted: 'No completed tasks yet.',
     addReminder: 'Remind me', reminderAt: 'Reminder: %1', removeReminder: 'Remove reminder', dayTime: '%1, %2',
     laterToday: 'Later today (%1)', onDueDate: 'On the due date (%1)', pickDateTime: 'Pick a date and time',
+    time: 'Time', monthBack: 'Previous month', monthOn: 'Next month', yearBack: 'Previous year', yearOn: 'Next year',
     timePassed: 'This time has already passed.',
     reminderHint: 'Your phone gives the reminder. It hears about a change made here when it syncs: about every hour, or when you open the app.',
     addRepeat: 'Repeat', repeats: 'Repeats: %1', removeRepeat: 'Stop repeating', daily: 'Daily', workdays: 'Weekdays',
@@ -243,6 +256,7 @@ const TEXTS = {
     planned: 'Gepland', nothingPlanned: 'Nog geen taken met een einddatum.', nothingCompleted: 'Nog geen voltooide taken.',
     addReminder: 'Herinner mij', reminderAt: 'Herinnering: %1', removeReminder: 'Herinnering verwijderen', dayTime: '%1, %2',
     laterToday: 'Later vandaag (%1)', onDueDate: 'Op de einddatum (%1)', pickDateTime: 'Kies een datum en tijd',
+    time: 'Tijd', monthBack: 'Vorige maand', monthOn: 'Volgende maand', yearBack: 'Vorig jaar', yearOn: 'Volgend jaar',
     timePassed: 'Dit tijdstip is al voorbij.',
     reminderHint: 'Je telefoon geeft de herinnering. Die hoort van een wijziging hier als hij synchroniseert: ongeveer elk uur, of als je de app opent.',
     addRepeat: 'Herhalen', repeats: 'Herhaalt: %1', removeRepeat: 'Niet meer herhalen', daily: 'Dagelijks', workdays: 'Werkdagen',
@@ -912,19 +926,65 @@ function askListName(title, name, onSave) {
   openDialog(title, [input], t('save'), () => { if (input.value.trim()) onSave(input.value) })
   input.select()
 }
+/** A calendar that always starts on Monday; the browser's own one follows the language of the browser. */
+function makeCalendar(day) {
+  let month // Its first day.
+  const today = localDay()
+  const monthAfter = (first, count) => { const d = dateOf(first); return toDay(d.getUTCFullYear(), d.getUTCMonth() + count, 1) }
+  const long = it => format(it, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+  const chosen = el('p', { role: 'status' }), name = el('strong', { role: 'status' }), grid = el('div', { className: 'month' })
+  const draw = () => {
+    chosen.textContent = long(day)
+    name.textContent = format(month, { month: 'long', year: 'numeric' })
+    const start = mondayOf(month), end = monthAfter(month, 1), focus = day >= month && day < end ? day : month
+    grid.replaceChildren(...[1, 2, 3, 4, 5, 6, 7].map(it => el('span', { className: 'soft', ariaHidden: 'true' }, weekdayName(it))),
+      ...Array.from({ length: 42 }, (_, i) => start + i).map(it => {
+        const node = el('button', { type: 'button', tabIndex: it === focus ? 0 : -1, ariaLabel: long(it), onclick: () => choose(it) },
+          String(dateOf(it).getUTCDate()))
+        node.dataset.day = it
+        node.ariaPressed = String(it === day)
+        setClass(node, { on: it === day, today: it === today, other: it < month || it >= end })
+        return node
+      }))
+  }
+  const choose = it => {
+    day = it
+    month = monthAfter(it, 0)
+    draw()
+    grid.querySelector('.on').focus()
+  }
+  grid.onkeydown = e => {
+    const from = Number(e.target.dataset.day), step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key]
+    if (!step) return
+    e.preventDefault()
+    choose(from + step)
+  }
+  const turn = (text, label, count) => el('button', { type: 'button', className: 'icon', title: label, ariaLabel: label,
+    onclick: () => { month = monthAfter(month, count); draw() } }, text)
+  month = monthAfter(day, 0)
+  draw()
+  return {
+    node: el('div', { className: 'calendar' }, chosen, el('div', { className: 'turn' }, turn('«', t('yearBack'), -12),
+      turn('‹', t('monthBack'), -1), name, turn('›', t('monthOn'), 1), turn('»', t('yearOn'), 12)), grid),
+    day: () => day,
+    focus: () => grid.querySelector('.on').focus(),
+  }
+}
 function askDate(day, onSave) {
-  const input = el('input', { type: 'date', required: true, ariaLabel: t('dueDate'), max: '9999-12-31' })
-  input.valueAsNumber = day * DAY
-  openDialog(t('pickDate'), [input], t('save'), () => { onSave(input.valueAsNumber / DAY) })
+  const calendar = makeCalendar(day)
+  openDialog(t('pickDate'), [calendar.node], t('save'), () => { onSave(calendar.day()) })
+  calendar.focus()
 }
 function askDateTime(minutes, onSave) {
-  const input = el('input', { type: 'datetime-local', required: true, ariaLabel: t('pickDateTime'), max: '9999-12-31T23:59' })
-  input.valueAsNumber = minutes * 60_000
-  openDialog(t('pickDateTime'), [input], t('save'), () => {
-    const picked = Math.floor(input.valueAsNumber / 60_000)
+  const day = Math.floor(minutes / DAY_MINUTES), calendar = makeCalendar(day)
+  const time = el('input', { type: 'time', required: true, ariaLabel: t('time') })
+  time.valueAsNumber = (minutes - day * DAY_MINUTES) * 60_000
+  openDialog(t('pickDateTime'), [calendar.node, time], t('save'), () => {
+    const picked = calendar.day() * DAY_MINUTES + Math.floor(time.valueAsNumber / 60_000)
     if (picked <= wallNow()) return t('timePassed')
     onSave(picked)
   })
+  calendar.focus()
 }
 function askRepeat(current, onSave) {
   const every = el('input', { type: 'number', min: 1, max: 999, step: 1, required: true, value: current?.every ?? 2, ariaLabel: t('repeatEvery') })
